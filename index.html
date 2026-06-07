@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+  <meta name="apple-mobile-web-app-title" content="Ph.Done"/>
+  <title>Ph.Done</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
+    html, body { height:100%; background:#f2eef8; }
+    #root { height:100%; }
+    input, select, button { font-family:inherit; }
+    ::-webkit-scrollbar { display:none; }
+    input[type=number]::-webkit-inner-spin-button { -webkit-appearance:none; }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1);}50%{opacity:0.35;transform:scale(1.6);} }
+    @keyframes fadeUp { from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);} }
+    @keyframes crownPop { 0%{transform:scale(0) rotate(-20deg);}100%{transform:scale(1) rotate(0);} }
+    @keyframes slowDrift { 0%,100%{transform:translate(-50%,-54%) scale(1);}50%{transform:translate(-50%,-54%) scale(1.07) translateY(-14px);} }
+    .pulse { animation:pulse 1.4s ease-in-out infinite; }
+    .crown { animation:crownPop 0.5s cubic-bezier(0.34,1.56,0.64,1); }
+    .fadeUp { animation:fadeUp 0.22s ease; }
+    button { -webkit-tap-highlight-color:transparent; }
+    button:active { opacity:0.7; }
+    .proj-row { transition:opacity 0.15s; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+// ── Constants ──
+const P_COLORS = ["#e05c5c","#e87d2a","#c9a020","#2da86a","#2980d4","#8b44d4","#c2407e","#1aaa8a"];
+const CAT_COLORS = ["#2980d4","#2da86a","#e87d2a","#8b44d4","#c2407e","#c9a020","#1aaa8a","#e05c5c"];
+const MS_COLORS = {start:"#2980d4",foundation:"#2980d4",coursework:"#8b44d4",candidacy:"#2da86a",masters:"#c9a020",comps:"#e87d2a",dissertation:"#e05c5c",internship:"#c2407e",practicum:"#1aaa8a",annual:"#c9a020",finish:"#e05c5c",academic:"#8b44d4",research:"#2da86a",writing:"#e87d2a",admin:"#c9a020"};
+const COLOR_PALETTE = ["#e05c5c","#e87d2a","#c9a020","#2da86a","#2980d4","#8b44d4","#c2407e","#1aaa8a","#f06292","#ff7043","#ffd54f","#66bb6a","#42a5f5","#ab47bc","#26c6da","#d4e157","#78909c","#8d6e63","#ef5350","#7e57c2","#26a69a","#ec407a","#5c6bc0","#ff8a65"];
+const EMOJIS = ["🎁","🍕","🍜","🍣","✈️","🎮","👟","💅","🛁","🎬","🥂","🍰","🏖️","🎧","📖","🛍️","🌸","🍫","🎵","🧘","🏃","🎨"];
+const CAT_ICONS = ["🏥","🧠","📋","📝","🩺","💊","🔬","👥","📊","🗂️","💬","✅"];
+const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+
+const DEFAULT_CLINICAL = [
+  {id:1,name:"Intervention Hours",icon:"🧠",color:"#2980d4",goal:500,logged:187,subcats:[]},
+  {id:2,name:"Assessment Hours",icon:"📋",color:"#2da86a",goal:200,logged:74,subcats:[{id:21,name:"Reports Written",icon:"📝",goal:50,logged:18}]},
+  {id:3,name:"Supervision Hours",icon:"👥",color:"#8b44d4",goal:100,logged:41,subcats:[]},
+];
+
+// ── Course data ──
+const DEFAULT_COURSES = [
+  {id:"c1",group:"Foundational",code:"PSYC 7342",name:"Biological Bases of Behavior",alt:"or PSYC 6308 Neuropsychology",done:false},
+  {id:"c2",group:"Foundational",code:"PHLS 8351",name:"History and Philosophy of Psychological Systems",alt:"",done:false},
+  {id:"c3",group:"Foundational",code:"PSYC 6338",name:"Foundations of Social Psychology",alt:"",done:false},
+  {id:"c4",group:"Foundational",code:"PHLS 6330",name:"Human Growth and Development",alt:"",done:false},
+  {id:"c5",group:"Foundational",code:"PHLS 7317",name:"Cognitive and Affective Bases of Behavior",alt:"",done:false},
+  {id:"c6",group:"Foundational",code:"PHLS 8364",name:"Professional Practice: Ethics, Law and Professional Issues",alt:"",done:false},
+  {id:"c7",group:"Research and Stats",code:"PHLS 8302",name:"Research Methods in Psych and Educational Research",alt:"",done:false},
+  {id:"c8",group:"Research and Stats",code:"PHLS 8319",name:"Inferential Statistics in Psych and Educational Research",alt:"",done:false},
+  {id:"c9",group:"Research and Stats",code:"PHLS 8322",name:"Intermediate Statistical Analysis",alt:"",done:false},
+  {id:"c10",group:"Research and Stats",code:"PHLS 8324",name:"Multivariate Analysis",alt:"",done:false},
+  {id:"c11",group:"Research and Stats",code:"PHLS 8300",name:"Advanced Educational and Psych Measurement",alt:"",done:false},
+  {id:"c12",group:"Research and Stats",code:"PHLS 7398",name:"Candidacy Research",alt:"3 credits minimum",done:false},
+  {id:"c13",group:"Research and Stats",code:"PHLS 8399/8699/8999",name:"Dissertation",alt:"6 credits minimum",done:false},
+  {id:"c14",group:"Masters Level",code:"PHLS 6325",name:"Theories of Counseling",alt:"",done:false},
+  {id:"c15",group:"Masters Level",code:"PHLS 6335",name:"Introduction to Group Counseling",alt:"",done:false},
+  {id:"c16",group:"Masters Level",code:"PHLS 6397",name:"Psychopathology",alt:"or PHLS 6345 if before 2018",done:false},
+  {id:"c17",group:"Masters Level",code:"PHLS 6391",name:"Counseling Methods and Techniques",alt:"",done:false},
+  {id:"c18",group:"Doctoral Counseling",code:"PHLS 7330",name:"Advanced Theories of Counseling",alt:"",done:false},
+  {id:"c19",group:"Doctoral Counseling",code:"PHLS 8357",name:"Clinical Interventions in Counseling Psychology",alt:"",done:false},
+  {id:"c20",group:"Doctoral Counseling",code:"PHLS 8305",name:"Supervision and Consultation",alt:"",done:false},
+  {id:"c21",group:"Doctoral Counseling",code:"PHLS 8334",name:"Research in Counseling Psychology",alt:"",done:false},
+  {id:"c22",group:"Doctoral Counseling",code:"PHLS 8337",name:"Multicultural Issues in Counseling",alt:"",done:false},
+  {id:"c23",group:"Doctoral Counseling",code:"PHLS 8339",name:"Career Counseling",alt:"",done:false},
+  {id:"c24",group:"Doctoral Counseling",code:"PHLS 8341",name:"Professional Seminar",alt:"",done:false},
+  {id:"c25",group:"Doctoral Counseling",code:"PHLS 8347",name:"Assessment of Cognitive Abilities",alt:"",done:false},
+  {id:"c26",group:"Doctoral Counseling",code:"PHLS 8349",name:"Assessment: Personality",alt:"",done:false},
+  {id:"c27",group:"Clinical Training",code:"PHLS 8393",name:"Doctoral Practicum in Psychology",alt:"12 credits, 4 semesters min",done:false},
+  {id:"c28",group:"Clinical Training",code:"PHLS 8193",name:"Internship in Psychology",alt:"2 credits required",done:false},
+  {id:"c29",group:"Health Psych Optional",code:"PHLS 8306",name:"Health Psychology: Research, Prevention and Intervention",alt:"Core - required",done:false},
+  {id:"c30",group:"Health Psych Optional",code:"PHLS 8307",name:"Health Disparities",alt:"Core - required",done:false},
+  {id:"c31",group:"Health Psych Optional",code:"PHLS 8309",name:"Gene by Environment (GxE) Determinants of Health",alt:"Elective - choose one",done:false},
+  {id:"c32",group:"Health Psych Optional",code:"PHLS 8308",name:"Stress and Drug Abuse: Research and Health Outcomes",alt:"Elective",done:false},
+  {id:"c33",group:"Health Psych Optional",code:"PHLS 6322",name:"Dimensions in Women Health",alt:"Elective",done:false},
+  {id:"c34",group:"Health Psych Optional",code:"PHLS 7300",name:"Program Evaluation in Health",alt:"Elective",done:false},
+  {id:"c35",group:"Health Psych Optional",code:"PHLS 7304",name:"Public Health and Childhood Obesity",alt:"Elective",done:false},
+  {id:"c36",group:"Health Psych Optional",code:"PHLS 7319",name:"Trends and Issues in Health Education",alt:"Elective",done:false},
+  {id:"c37",group:"Health Psych Optional",code:"PHLS 7324",name:"Cancer Education",alt:"Elective",done:false},
+  {id:"c38",group:"Health Psych Optional",code:"PHLS 7325",name:"Cross-Cultural Aspects of Health",alt:"Elective",done:false},
+  {id:"c39",group:"Health Psych Optional",code:"PEP 6306",name:"Gender and Cultural Issues in Physical Activity",alt:"Elective",done:false},
+  {id:"c40",group:"Health Psych Optional",code:"COMM 6336",name:"Communication in Healthcare Contexts",alt:"Elective",done:false},
+  {id:"c41",group:"Health Psych Optional",code:"SOC 6380",name:"Seminar in Medical Sociology",alt:"Elective",done:false},
+  {id:"c42",group:"Health Psych Optional",code:"SOCW 7378",name:"Behavioral Health for Social Work Practice",alt:"Elective",done:false},
+  {id:"c43",group:"Research Electives",code:"PHLS 8321",name:"SEM in Psych and Educational Research",alt:"Optional",done:false},
+  {id:"c44",group:"Research Electives",code:"PHLS 8323",name:"Advanced IRT Theory Models",alt:"Optional",done:false},
+];
+
+// ── Default milestones (UH PhD handbook) ──
+const DEFAULT_MS_UH = [
+  {title:"Submit degree plan (MyAdvisor)",desc:"",icon:"📋",category:"foundation"},
+  {title:"Complete doctoral residency",desc:"2 consecutive semesters, 9+ credits each",icon:"🏛️",category:"foundation"},
+  {title:"Submit residency reports",desc:"Fall and spring reports",icon:"📄",category:"foundation"},
+  {title:"Complete residency extracurriculars",desc:"5+ per semester",icon:"🎯",category:"foundation"},
+  {title:"Coursework",desc:"All required doctoral courses",icon:"📚",category:"coursework",isCourseTracker:true},
+  {title:"Identify research committee",desc:"3+ members",icon:"👥",category:"candidacy"},
+  {title:"Obtain IRB approval",desc:"",icon:"✅",category:"candidacy"},
+  {title:"Write and propose candidacy paper",desc:"",icon:"✏️",category:"candidacy"},
+  {title:"Defend candidacy paper",desc:"Final oral defense",icon:"🎤",category:"candidacy"},
+  {title:"Submit candidacy report via MyAdvisor",desc:"",icon:"📬",category:"candidacy"},
+  {title:"Petition to add M.Ed. (optional)",desc:"Submit Graduate and Professional Student Petition",icon:"📝",category:"masters"},
+  {title:"Submit masters degree plan",desc:"In MyAdvisor",icon:"📋",category:"masters"},
+  {title:"Apply to graduate from masters program",desc:"",icon:"🎓",category:"masters"},
+  {title:"Confirm comps eligibility",desc:"36+ credits, approved degree plan, no incompletes, candidacy complete",icon:"✔️",category:"comps"},
+  {title:"Take EPPP or in-house exam",desc:"If ineligible for EPPP, take in-house exam",icon:"📝",category:"comps"},
+  {title:"Pass at required score",desc:"",icon:"🏆",category:"comps"},
+  {title:"Advance to candidacy",desc:"After comps + candidacy paper + coursework requirements",icon:"🔬",category:"dissertation"},
+  {title:"Form dissertation committee",desc:"4+ members, 3 must be full-time UH faculty",icon:"👥",category:"dissertation"},
+  {title:"Get dissertation committee approved",desc:"Via MyAdvisor",icon:"✅",category:"dissertation"},
+  {title:"Write dissertation proposal",desc:"",icon:"✏️",category:"dissertation"},
+  {title:"Defend dissertation proposal",desc:"By Nov 1 of internship application year",icon:"🎤",category:"dissertation"},
+  {title:"Enroll in continuous dissertation credits",desc:"Each fall/spring",icon:"📅",category:"dissertation"},
+  {title:"Collect data and conduct research",desc:"",icon:"📊",category:"dissertation"},
+  {title:"Write dissertation",desc:"",icon:"📖",category:"dissertation"},
+  {title:"Defend dissertation final defense",desc:"",icon:"🏆",category:"dissertation"},
+  {title:"Submit dissertation by grading deadline",desc:"",icon:"📬",category:"dissertation"},
+  {title:"Attend internship prep meetings",desc:"July through November",icon:"📅",category:"internship"},
+  {title:"Submit APPIC applications",desc:"10-15+ APA-accredited sites",icon:"📨",category:"internship"},
+  {title:"Complete site interviews",desc:"",icon:"🗣️",category:"internship"},
+  {title:"Participate in APPIC match",desc:"Phase 1, and Phase 2 if needed",icon:"🎰",category:"internship"},
+  {title:"Complete internship",desc:"2000 hours over approx 3 semesters",icon:"🏥",category:"internship"},
+  {title:"Enroll in PHLS 8193 each internship term",desc:"",icon:"📋",category:"internship"},
+  {title:"Apply to practicum sites",desc:"By March 1",icon:"📨",category:"practicum"},
+  {title:"Complete minimum 4 semesters practicum",desc:"12 credit hours of PHLS 8393",icon:"🏥",category:"practicum"},
+  {title:"Document hours in Time2Track",desc:"",icon:"⏱️",category:"practicum"},
+  {title:"Obtain liability insurance each placement",desc:"",icon:"🛡️",category:"practicum"},
+  {title:"Receive weekly supervision",desc:"1+ hour/week by licensed psychologist",icon:"👤",category:"practicum"},
+  {title:"Complete supervisor evaluations",desc:"Each semester",icon:"📝",category:"practicum"},
+  {title:"Submit annual report",desc:"By April 1 each year",icon:"📄",category:"annual"},
+  {title:"Update APA competency tracking form",desc:"By May 15",icon:"📋",category:"annual"},
+  {title:"Maintain continuous enrollment",desc:"",icon:"✅",category:"annual"},
+  {title:"Apply for graduation",desc:"In final internship semester, typically summer",icon:"🎓",category:"finish"},
+  {title:"Ensure 102+ credit hours at UH",desc:"",icon:"📊",category:"finish"},
+  {title:"Petition to walk in May ceremony",desc:"Optional - if dissertation defended beforehand",icon:"🥂",category:"finish"},
+];
+
+// ── Helper functions ──
+function fh(ms){ return ms/3600000; }
+function fmt(ms){
+  const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sc=s%60;
+  if(h>0) return h+"h "+m+"m";
+  if(m>0) return m+"m "+sc+"s";
+  return sc+"s";
+}
+function makeWeeklyLogs(projects){
+  const logs={};
+  const patterns=[[0.20,0.00,0.22,0.18,0.28,0.00,0.12],[0.00,0.18,0.24,0.00,0.30,0.16,0.12],[0.14,0.20,0.00,0.22,0.26,0.00,0.18],[0.18,0.16,0.20,0.14,0.20,0.12,0.00],[0.00,0.22,0.18,0.24,0.00,0.20,0.16]];
+  projects.forEach((p,pi)=>{
+    const weights=patterns[pi%patterns.length],total=p.totalTime,wSum=weights.reduce((a,b)=>a+b,0);
+    logs[p.id]=weights.map(w=>wSum>0?(w/wSum)*total:0);
+  });
+  return logs;
+}
+function getInsights(projects,wl){
+  const pwt=projects.map(p=>({p,total:(wl[p.id]||[]).reduce((a,b)=>a+b,0)})).sort((a,b)=>b.total-a.total);
+  const totalMs=projects.reduce((s,p)=>s+p.totalTime,0);
+  const twh=fh(totalMs),avg=twh/5,top=pwt[0];
+  const topPct=totalMs>0?Math.round(fh(top?.total||0)/twh*100):0;
+  const daily=DAYS.map((_,di)=>projects.reduce((s,p)=>s+(wl[p.id]?.[di]||0),0));
+  const restDays=daily.filter(d=>d===0).length;
+  const restNames=DAYS.filter((_,i)=>daily[i]===0);
+  const bestIdx=daily.indexOf(Math.max(...daily));
+  const ins=[];
+  if(twh<10) ins.push({icon:"👀",color:"#e87d2a",title:"Less than you think",body:twh.toFixed(1)+"h total - "+avg.toFixed(1)+"h/day avg. Context-switching makes it feel heavier than it is."});
+  else if(twh<20) ins.push({icon:"💪",color:"#2da86a",title:"Solid week",body:twh.toFixed(1)+" hours tracked - a healthy, sustainable pace."});
+  else ins.push({icon:"🔥",color:"#e05c5c",title:"Heavy week",body:twh.toFixed(1)+"h is a lot. Burnout is the #1 PhD dropout cause - protect your rest."});
+  if(top&&topPct>0) ins.push({icon:"🔬",color:top.p.color,title:topPct+"% on "+top.p.name,body:topPct>60?"Great deep focus - one thing at a time moves fast.":"Spread across projects. Try batching similar work together."});
+  if(restDays>=2) ins.push({icon:"🛌",color:"#2980d4",title:restDays+" rest days",body:"Rested on "+restNames.join(", ")+". Rest consolidates research insights."});
+  else if(restDays===0) ins.push({icon:"⚠️",color:"#e05c5c",title:"No full rest day",body:"You logged every day. Even one day off measurably improves the rest of the week."});
+  else ins.push({icon:"😮‍💨",color:"#c9a020",title:"Only "+restDays+" rest day",body:restNames[0]+" was your only break. Protect at least 2 days."});
+  if(fh(daily[bestIdx])>0) ins.push({icon:"⚡",color:"#c9a020",title:DAYS[bestIdx]+" was your best day",body:fh(daily[bestIdx]).toFixed(1)+"h - peak output. Notice what made it work and repeat it."});
+  return {twh,avg,daily,pwt,ins,restDays};
+}
+
+// ── LocalStorage ──
+const LS={projects:"phdone_p",clinical:"phdone_c",milestones:"phdone_m",courses:"phdone_courses"};
+function lsGet(k,fb){try{const r=localStorage.getItem(k);return r?JSON.parse(r):fb;}catch{return fb;}}
+function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}
+
+const DEFAULT_PROJECTS=[
+  {id:1,name:"Literature Review",color:P_COLORS[0],totalTime:0,active:false,startedAt:null},
+  {id:2,name:"Data Analysis",color:P_COLORS[1],totalTime:0,active:false,startedAt:null},
+  {id:3,name:"Writing Chapter 1",color:P_COLORS[3],totalTime:0,active:false,startedAt:null},
+];
+
+// ── SVG Icons ──
+const IconTimer=({active})=>(
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+    <circle cx="12" cy="13" r="8" stroke={active?"#1a1a2e":"#bbb"} strokeWidth={active?2.2:1.8}/>
+    <path d="M12 9v4l2.5 2.5" stroke={active?"#1a1a2e":"#bbb"} strokeWidth={active?2.2:1.8} strokeLinecap="round"/>
+    <path d="M10 3h4" stroke={active?"#1a1a2e":"#bbb"} strokeWidth={active?2.2:1.8} strokeLinecap="round"/>
+    <path d="M12 3v2" stroke={active?"#1a1a2e":"#bbb"} strokeWidth={active?2.2:1.8} strokeLinecap="round"/>
+  </svg>
+);
+const IconClipboard=({active})=>(
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+    <rect x="5" y="4" width="14" height="17" rx="2" stroke={active?"#1a1a2e":"#bbb"} strokeWidth={active?2.2:1.8}/>
+    <path d="M9 4a3 3 0 006 0" stroke={active?"#1a1a2e":"#bbb"} strokeWidth={active?2.2:1.8}/>
+    <path d="M9 12h6M9 16h4" stroke={active?"#1a1a2e":"#bbb"} strokeWidth={active?2.2:1.8} strokeLinecap="round"/>
+  </svg>
+);
+const IconFlag=({active})=>(
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+    <path d="M6 3v18" stroke={active?"#1a1a2e":"#bbb"} strokeWidth={active?2.2:1.8} strokeLinecap="round"/>
+    <path d="M6 4h11l-3 4.5 3 4.5H6" stroke={active?"#1a1a2e":"#bbb"} strokeWidth={active?2.2:1.8} strokeLinejoin="round" fill={active?"rgba(26,26,46,0.1)":"none"}/>
+  </svg>
+);
+
+const IconHeart=({active})=>(
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+    <path d="M12 21C12 21 3 14 3 8.5A4.5 4.5 0 0112 6.5 4.5 4.5 0 0121 8.5C21 14 12 21 12 21Z" stroke={active?"#fff":"#999"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill={active?"rgba(255,255,255,0.15)":"none"}/>
+  </svg>
+);
+const g={background:"rgba(255,255,255,0.68)",border:"1px solid rgba(255,255,255,0.88)",borderRadius:18,boxShadow:"0 2px 16px rgba(0,0,0,0.06)"};
+const gSm={background:"rgba(255,255,255,0.62)",border:"1px solid rgba(255,255,255,0.85)",borderRadius:14,boxShadow:"0 1px 8px rgba(0,0,0,0.05)"};
+
+// ── COURSE GROUP CONFIG ──
+const COURSE_GROUPS=["Foundational","Research and Stats","Masters Level","Doctoral Counseling","Clinical Training","Health Psych Optional","Research Electives","Other"];
+const GROUP_COLORS={"Foundational":"#2980d4","Research and Stats":"#8b44d4","Masters Level":"#c9a020","Doctoral Counseling":"#2da86a","Clinical Training":"#e05c5c","Health Psych Optional":"#c2407e","Research Electives":"#1aaa8a","Other":"#78909c"};
+const GROUP_LABELS={"Foundational":"Foundational","Research and Stats":"Research and Stats","Masters Level":"Masters Level","Doctoral Counseling":"Doctoral Counseling","Clinical Training":"Clinical Training","Health Psych Optional":"Health Psych (Optional)","Research Electives":"Research Electives","Other":"Other"};
+
+function App(){
+const [page,setPage]=useState("time");
+
+  const [projects,setProjects]=useState(()=>{
+    const saved=lsGet(LS.projects,DEFAULT_PROJECTS);
+    return saved.map(p=>p.active?{...p,active:false,totalTime:p.totalTime+(Date.now()-(p.startedAt||Date.now())),startedAt:null}:p);
+  });
+  const [clinical,setClinical]=useState(()=>lsGet(LS.clinical,DEFAULT_CLINICAL));
+  const [milestones,setMilestones]=useState(()=>lsGet(LS.milestones,DEFAULT_MS_UH.map((m,i)=>({...m,id:i+1,completed:false,rewards:[]}))));
+  const [courses,setCourses]=useState(()=>lsGet(LS.courses,DEFAULT_COURSES));
+
+  useEffect(()=>{lsSet(LS.projects,projects);},[projects]);
+  useEffect(()=>{lsSet(LS.clinical,clinical);},[clinical]);
+  useEffect(()=>{lsSet(LS.milestones,milestones);},[milestones]);
+  useEffect(()=>{lsSet(LS.courses,courses);},[courses]);
+  useEffect(()=>{lsSet("phdone_rest",restHours);},[restHours]);
+  useEffect(()=>{lsSet("phdone_wellness_items",wellnessItems);},[wellnessItems]);
+  useEffect(()=>{lsSet("phdone_wellness_log",wellnessLog);},[wellnessLog]);
+
+  const [,setTick]=useState(0);
+  useEffect(()=>{const t=setInterval(()=>setTick(n=>n+1),1000);return()=>clearInterval(t);},[]);
+
+  // Page 1 state
+  const [newProj,setNewProj]=useState("");
+  const [addingProj,setAddingProj]=useState(false);
+  const [colorPickFor,setColorPickFor]=useState(null);
+  const [timeEditModal,setTimeEditModal]=useState(null);
+  const [timeEditH,setTimeEditH]=useState("");
+  const [timeEditM,setTimeEditM]=useState("");
+  const dragIdx=useRef(null);
+  const dragOverIdx=useRef(null);
+
+  // Page 2 state
+  const [addingCat,setAddingCat]=useState(false);
+  const [newCatName,setNewCatName]=useState("");
+  const [newCatIcon,setNewCatIcon]=useState("🏥");
+  const [newCatGoal,setNewCatGoal]=useState("");
+  const [showIconPick,setShowIconPick]=useState(false);
+  const [addingSub,setAddingSub]=useState(null);
+  const [newSubName,setNewSubName]=useState("");
+  const [newSubGoal,setNewSubGoal]=useState("");
+  const [logModal,setLogModal]=useState(null);
+  const [logVal,setLogVal]=useState("");
+  const [goalModal,setGoalModal]=useState(null);
+  const [goalVal,setGoalVal]=useState("");
+
+  // Page 3 state
+  const [expandedMs,setExpandedMs]=useState(null);
+  const [addingRewFor,setAddingRewFor]=useState(null);
+  const [newRewName,setNewRewName]=useState("");
+  const [newRewEmoji,setNewRewEmoji]=useState("🎁");
+  const [showEmojiFor,setShowEmojiFor]=useState(null);
+  const [addingMilestone,setAddingMilestone]=useState(false);
+  const [newMsTitle,setNewMsTitle]=useState("");
+  const [newMsDesc,setNewMsDesc]=useState("");
+  const [newMsIcon,setNewMsIcon]=useState("");
+  const [newMsCat,setNewMsCat]=useState("academic");
+  const msDragId=useRef(null);
+  const msDragOver=useRef(null);
+  const wellDragId=useRef(null);
+  const wellDragOver=useRef(null);
+  // Course tracker state
+  const [addingCourse,setAddingCourse]=useState(false);
+  const [editingCourse,setEditingCourse]=useState(null);
+  const [newCourseCode,setNewCourseCode]=useState("");
+  const [newCourseName,setNewCourseName]=useState("");
+  const [newCourseGroup,setNewCourseGroup]=useState("Foundational");
+  const [newCourseAlt,setNewCourseAlt]=useState("");
+  const [restHours,setRestHours]=useState(()=>lsGet("phdone_rest",0));
+  const [restModal,setRestModal]=useState(false);
+  const [restVal,setRestVal]=useState("");
+  // Wellness state
+  const [wellnessItems,setWellnessItems]=useState(()=>lsGet("phdone_wellness_items",[
+    {id:1,name:"Morning run",emoji:"🏃",color:"#e05c5c",targetPerWeek:4,category:"exercise"},
+    {id:2,name:"Strength training",emoji:"💪",color:"#e87d2a",targetPerWeek:3,category:"exercise"},
+    {id:3,name:"Cycling",emoji:"🚴",color:"#2da86a",targetPerWeek:2,category:"exercise"},
+    {id:4,name:"Meditation",emoji:"🧘",color:"#8b44d4",targetPerWeek:5,category:"mental"},
+    {id:5,name:"Journaling",emoji:"📓",color:"#2980d4",targetPerWeek:5,category:"mental"},
+    {id:6,name:"Breathing",emoji:"🌬️",color:"#1aaa8a",targetPerWeek:7,category:"mental"},
+  ]));
+  const [wellnessLog,setWellnessLog]=useState(()=>lsGet("phdone_wellness_log",[]));
+  const [addingWellness,setAddingWellness]=useState(false);
+  const [newWellName,setNewWellName]=useState("");
+  const [newWellEmoji,setNewWellEmoji]=useState("🏃");
+  const [newWellTarget,setNewWellTarget]=useState("3");
+  const [showWellEmoji,setShowWellEmoji]=useState(false);
+  const [editingWellnessId,setEditingWellnessId]=useState(null);
+  const [editWellName,setEditWellName]=useState("");
+  const [editWellEmoji,setEditWellEmoji]=useState("");
+  const [editWellTarget,setEditWellTarget]=useState("");
+  const [editWellCat,setEditWellCat]=useState("exercise");
+  const [wellHistMonth,setWellHistMonth]=useState(()=>{const d=new Date();return d.getFullYear()+"-"+(d.getMonth()+1).toString().padStart(2,"0");});
+
+  // ── Time helpers ──
+  const live=p=>p.active&&p.startedAt?p.totalTime+(Date.now()-p.startedAt):p.totalTime;
+  const toggleProj=id=>{const now=Date.now();setProjects(prev=>prev.map(p=>p.id===id?(p.active?{...p,active:false,totalTime:p.totalTime+(now-p.startedAt),startedAt:null}:{...p,active:true,startedAt:now}):p));};
+  const delProj=id=>setProjects(prev=>prev.filter(p=>p.id!==id));
+  const addProj=()=>{
+    if(!newProj.trim())return;
+    const used=projects.map(p=>p.color);
+    const color=P_COLORS.find(c=>!used.includes(c))||P_COLORS[projects.length%P_COLORS.length];
+    setProjects(prev=>[...prev,{id:Date.now(),name:newProj.trim(),color,totalTime:0,active:false,startedAt:null}]);
+    setNewProj("");setAddingProj(false);
+  };
+  const changeColor=(id,color)=>{setProjects(prev=>prev.map(p=>p.id===id?{...p,color}:p));setColorPickFor(null);};
+  const openTimeEdit=p=>{const total=live(p),totalSec=Math.floor(total/1000),h=Math.floor(totalSec/3600),m=Math.floor((totalSec%3600)/60);setTimeEditModal({id:p.id,name:p.name,color:p.color});setTimeEditH(String(h));setTimeEditM(String(m));};
+  const saveTimeEdit=()=>{const h=Math.max(0,Number(timeEditH)||0),m=Math.max(0,Math.min(59,Number(timeEditM)||0)),ms=(h*3600+m*60)*1000;setProjects(prev=>prev.map(p=>p.id===timeEditModal.id?{...p,totalTime:ms,active:false,startedAt:null}:p));setTimeEditModal(null);};
+  const onDragStart=(e,idx)=>{dragIdx.current=idx;e.dataTransfer.effectAllowed="move";};
+  const onDragOver=(e,idx)=>{e.preventDefault();dragOverIdx.current=idx;};
+  const onDrop=e=>{e.preventDefault();const from=dragIdx.current,to=dragOverIdx.current;if(from===null||to===null||from===to)return;setProjects(prev=>{const arr=[...prev];const[item]=arr.splice(from,1);arr.splice(to,0,item);return arr;});dragIdx.current=null;dragOverIdx.current=null;};
+
+  // ── Clinical helpers ──
+  const addCat=()=>{if(!newCatName.trim()||!newCatGoal)return;const used=clinical.map(c=>c.color);const color=CAT_COLORS.find(c=>!used.includes(c))||CAT_COLORS[clinical.length%CAT_COLORS.length];setClinical(prev=>[...prev,{id:Date.now(),name:newCatName.trim(),icon:newCatIcon,color,goal:Number(newCatGoal),logged:0,subcats:[]}]);setNewCatName("");setNewCatGoal("");setNewCatIcon("🏥");setAddingCat(false);};
+  const delCat=id=>setClinical(prev=>prev.filter(c=>c.id!==id));
+  const addSub=catId=>{if(!newSubName.trim()||!newSubGoal)return;setClinical(prev=>prev.map(c=>c.id===catId?{...c,subcats:[...c.subcats,{id:Date.now(),name:newSubName.trim(),icon:"📝",goal:Number(newSubGoal),logged:0}]}:c));setNewSubName("");setNewSubGoal("");setAddingSub(null);};
+  const delSub=(cid,sid)=>setClinical(prev=>prev.map(c=>c.id===cid?{...c,subcats:c.subcats.filter(s=>s.id!==sid)}:c));
+  const saveLog=()=>{const v=Number(logVal);if(isNaN(v)||v<0)return;if(logModal.sid)setClinical(prev=>prev.map(c=>c.id===logModal.cid?{...c,subcats:c.subcats.map(s=>s.id===logModal.sid?{...s,logged:v}:s)}:c));else setClinical(prev=>prev.map(c=>c.id===logModal.cid?{...c,logged:v}:c));setLogModal(null);setLogVal("");};
+  const saveGoal=()=>{const v=Number(goalVal);if(isNaN(v)||v<=0)return;if(goalModal.sid)setClinical(prev=>prev.map(c=>c.id===goalModal.cid?{...c,subcats:c.subcats.map(s=>s.id===goalModal.sid?{...s,goal:v}:s)}:c));else setClinical(prev=>prev.map(c=>c.id===goalModal.cid?{...c,goal:v}:c));setGoalModal(null);setGoalVal("");};
+
+  // ── Milestone helpers ──
+  const toggleMs=id=>setMilestones(prev=>prev.map(m=>m.id===id?{...m,completed:!m.completed}:m));
+  const addReward=msId=>{if(!newRewName.trim())return;setMilestones(prev=>prev.map(m=>m.id===msId?{...m,rewards:[...m.rewards,{id:Date.now(),name:newRewName.trim(),emoji:newRewEmoji,claimed:false}]}:m));setNewRewName("");setNewRewEmoji("🎁");setAddingRewFor(null);};
+  const delReward=(msId,rewId)=>setMilestones(prev=>prev.map(m=>m.id===msId?{...m,rewards:m.rewards.filter(r=>r.id!==rewId)}:m));
+  const claimReward=(msId,rewId)=>setMilestones(prev=>prev.map(m=>m.id===msId?{...m,rewards:m.rewards.map(r=>r.id===rewId?{...r,claimed:!r.claimed}:r)}:m));
+
+  // ── Computed ──
+  // ── Wellness helpers ──
+  const todayStr=()=>{const d=new Date();return d.getFullYear()+"-"+(d.getMonth()+1).toString().padStart(2,"0")+"-"+d.getDate().toString().padStart(2,"0");};
+  const weekStart=()=>{const d=new Date();const day=d.getDay();const diff=day===0?-6:1-day;d.setDate(d.getDate()+diff);return d.getFullYear()+"-"+(d.getMonth()+1).toString().padStart(2,"0")+"-"+d.getDate().toString().padStart(2,"0");};
+  const logWellness=(itemId)=>{const today=todayStr();setWellnessLog(prev=>[...prev,{id:Date.now(),itemId,date:today,time:Date.now()}]);};
+  const undoWellness=(itemId)=>{const today=todayStr();setWellnessLog(prev=>{const idx=[...prev].map((l,i)=>({l,i})).filter(({l})=>l.itemId===itemId&&l.date===today);if(!idx.length)return prev;const last=idx[idx.length-1].i;return prev.filter((_,i)=>i!==last);});};
+  const wellnessThisWeek=(itemId)=>{const ws=weekStart();return wellnessLog.filter(l=>l.itemId===itemId&&l.date>=ws).length;};
+  const totalWellnessThisWeek=()=>{const ws=weekStart();return wellnessLog.filter(l=>l.date>=ws).length;};
+  const wellnessOnDate=(itemId,dateStr)=>wellnessLog.some(l=>l.itemId===itemId&&l.date===dateStr);
+  const wellnessCountOnDate=(itemId,dateStr)=>wellnessLog.filter(l=>l.itemId===itemId&&l.date===dateStr).length;
+  const getMonthDays=(yearMonth)=>{const[y,m]=yearMonth.split("-").map(Number);const days=[];const d=new Date(y,m-1,1);while(d.getMonth()===m-1){const ds=d.getFullYear()+"-"+(d.getMonth()+1).toString().padStart(2,"0")+"-"+d.getDate().toString().padStart(2,"0");days.push(ds);d.setDate(d.getDate()+1);}return days;};
+  const getYearMonths=(year)=>Array.from({length:12},(_,i)=>year+"-"+(i+1).toString().padStart(2,"0"));
+  const wellnessCountForMonth=(itemId,yearMonth)=>{const prefix=yearMonth+"-";return wellnessLog.filter(l=>l.itemId===itemId&&l.date.startsWith(prefix)).length;};
+  const wellnessWELL_COLORS=["#e05c5c","#8b44d4","#e87d2a","#2980d4","#2da86a","#c2407e","#c9a020","#1aaa8a"];
+
+  const doneCount=milestones.filter(m=>m.completed).length;
+  const msPct=(doneCount/milestones.length)*100;
+  const totalTracked=projects.reduce((s,p)=>s+live(p),0);
+  const liveProjects=projects.map(p=>({...p,totalTime:live(p)}));
+  const wl=makeWeeklyLogs(liveProjects);
+  const {twh,avg,daily,pwt,ins,restDays}=getInsights(liveProjects,wl);
+  const maxDay=Math.max(...daily.map(fh),0.1);
+  const WORK_WEEK_H=40;
+  const workPct=Math.min(100,(twh/WORK_WEEK_H)*100);
+
+  const inputStyle={background:"rgba(255,255,255,0.9)",border:"1.5px solid rgba(0,0,0,0.1)",borderRadius:10,padding:"11px 14px",color:"#1a1a2e",fontSize:15,outline:"none",flex:1};
+  const btnPrimary={background:"#1a1a2e",color:"#fff",border:"none",borderRadius:11,padding:"12px 20px",cursor:"pointer",fontSize:14,fontWeight:600};
+  const btnGhost={background:"rgba(0,0,0,0.06)",color:"#888",border:"none",borderRadius:11,padding:"12px 14px",cursor:"pointer",fontSize:14};
+  const btnSmall={background:"rgba(0,0,0,0.05)",border:"none",borderRadius:8,padding:"6px 12px",cursor:"pointer",fontSize:12,color:"#666",fontWeight:500}
+
+  return (
+    <div style={{minHeight:"100vh",maxWidth:430,margin:"0 auto",background:"#f2eef8",fontFamily:"DM Sans,-apple-system,BlinkMacSystemFont,sans-serif",color:"#1a1a2e",position:"relative",overflow:"hidden"}}>
+
+      {/* Orb background */}
+      <div style={{position:"fixed",pointerEvents:"none",zIndex:0,width:680,height:680,borderRadius:"50%",top:"50%",left:"50%",transform:"translate(-50%,-54%)",background:"radial-gradient(circle at 50% 50%, rgba(148,120,210,0.52) 0%, rgba(100,195,230,0.42) 18%, rgba(130,225,195,0.35) 30%, rgba(195,238,150,0.30) 42%, rgba(255,218,110,0.28) 54%, rgba(255,155,110,0.22) 66%, rgba(255,110,120,0.15) 78%, rgba(235,170,210,0.07) 88%, transparent 100%)",filter:"blur(26px)",animation:"slowDrift 14s ease-in-out infinite"}}/>
+      <div style={{position:"fixed",pointerEvents:"none",zIndex:0,width:380,height:380,borderRadius:"50%",bottom:"-8%",right:"-8%",background:"radial-gradient(circle at 40% 40%, rgba(130,190,255,0.22) 0%, rgba(175,135,245,0.16) 40%, transparent 70%)",filter:"blur(38px)"}}/>
+
+      <div style={{height:"env(safe-area-inset-top, 44px)"}}/>
+
+      {/* Scrollable content */}
+      <div style={{position:"relative",zIndex:1,padding:"16px 18px 110px",overflowY:"auto",minHeight:"100vh"}}>
+
+        {/* Page title */}
+        <div style={{marginBottom:20}}>
+          <div style={{display:"flex",alignItems:"baseline",gap:8}}>
+            <span style={{fontFamily:"Playfair Display,serif",fontSize:26,fontWeight:900,letterSpacing:"-0.02em"}}>Ph.Done</span>
+            <span style={{fontSize:10,color:"#ccc",letterSpacing:"0.18em",textTransform:"uppercase",fontWeight:600}}>
+              {page==="time"?"tracker":page==="clinical"?"clinical":"journey"}
+            </span>
+          </div>
+        </div>
+
+{/* --- PAGE 1: TIME --- */}
+        {page==="time" && (
+          <div className="fadeUp">
+
+
+            <div onDrop={onDrop} onDragOver={e=>e.preventDefault()}>
+              {projects.map((p,idx)=>{
+                const t=live(p),isColorOpen=colorPickFor===p.id;
+                return (
+                  <div key={p.id} className="proj-row" draggable onDragStart={e=>onDragStart(e,idx)} onDragOver={e=>onDragOver(e,idx)} style={{marginBottom:9,position:"relative"}}>
+                    {isColorOpen && (
+                      <div onClick={e=>e.stopPropagation()} style={{position:"absolute",top:0,left:0,zIndex:200,background:"rgba(255,255,255,0.98)",border:"1px solid rgba(0,0,0,0.1)",borderRadius:16,padding:12,boxShadow:"0 8px 32px rgba(0,0,0,0.14)",display:"grid",gridTemplateColumns:"repeat(8,1fr)",gap:6,width:236}}>
+                        {COLOR_PALETTE.map(c=>(
+                          <button key={c} onClick={()=>changeColor(p.id,c)} style={{width:20,height:20,borderRadius:"50%",background:c,border:p.color===c?"2.5px solid #1a1a2e":"2px solid transparent",cursor:"pointer",padding:0}}/>
+                        ))}
+                        <button onClick={()=>setColorPickFor(null)} style={{gridColumn:"span 8",marginTop:4,background:"rgba(0,0,0,0.05)",border:"none",borderRadius:8,padding:"5px 0",cursor:"pointer",fontSize:11,color:"#888"}}>close</button>
+                      </div>
+                    )}
+                    <div onClick={()=>{if(!isColorOpen)toggleProj(p.id);}} style={{...gSm,padding:"14px 15px",display:"flex",alignItems:"center",gap:12,cursor:"pointer",border:p.active?"1.5px solid "+p.color:"1px solid rgba(255,255,255,0.85)",boxShadow:p.active?"0 4px 20px "+p.color+"30":"0 1px 8px rgba(0,0,0,0.04)"}}>
+                      <div style={{display:"flex",flexDirection:"column",gap:2.5,flexShrink:0,opacity:0.25,cursor:"grab",padding:"2px 0"}} onClick={e=>e.stopPropagation()}>
+                        {[0,1,2].map(i=><div key={i} style={{width:14,height:1.5,background:"#1a1a2e",borderRadius:1}}/>)}
+                      </div>
+                      <div onClick={e=>{e.stopPropagation();setColorPickFor(isColorOpen?null:p.id);}} style={{width:14,height:14,borderRadius:"50%",background:p.color,flexShrink:0,cursor:"pointer",border:"2px solid rgba(255,255,255,0.8)"}}>
+                        {p.active&&<div className="pulse" style={{width:"100%",height:"100%",borderRadius:"50%",background:p.color}}/>}
+                      </div>
+                      <div style={{width:3,height:28,borderRadius:2,background:p.color,flexShrink:0,opacity:p.active?1:0.28}}/>
+                      <div style={{flex:1,minWidth:0}}>
+                        <div style={{fontSize:15,fontWeight:500,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{p.name}</div>
+                        <div style={{fontSize:11,color:p.active?p.color:"#ccc",fontWeight:500,marginTop:1}}>{p.active?"● recording":"tap to start"}</div>
+                      </div>
+                      <div onClick={e=>{e.stopPropagation();openTimeEdit(p);}} style={{fontSize:17,fontWeight:700,color:p.active?"#1a1a2e":"#aaa",flexShrink:0,letterSpacing:"-0.01em",cursor:"pointer",padding:"4px 6px",borderRadius:8}}>{fmt(t)}</div>
+                      <button onClick={e=>{e.stopPropagation();delProj(p.id);}} style={{background:"none",border:"none",cursor:"pointer",color:"#ddd",fontSize:20,padding:"0 3px",lineHeight:1}}>x</button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {addingProj?(
+              <div style={{display:"flex",gap:8,marginBottom:10}}>
+                <input style={inputStyle} placeholder="project name..." value={newProj} onChange={e=>setNewProj(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")addProj();if(e.key==="Escape")setAddingProj(false);}} autoFocus/>
+                <button style={btnPrimary} onClick={addProj}>Add</button>
+                <button style={btnGhost} onClick={()=>setAddingProj(false)}>X</button>
+              </div>
+            ):(
+              <button onClick={()=>setAddingProj(true)} style={{background:"rgba(255,255,255,0.5)",border:"1.5px dashed rgba(0,0,0,0.12)",borderRadius:13,padding:"13px 16px",width:"100%",cursor:"pointer",color:"#bbb",fontSize:14,fontWeight:500,display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
+                <span style={{fontSize:18}}>+</span> New project
+              </button>
+            )}
+
+                {/* Wellness habits */}
+                <div style={{marginTop:12}}>
+                  <div style={{fontSize:10,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.1em",fontWeight:600,marginBottom:10}}>Wellness habits</div>
+                  <div onDrop={e=>{e.preventDefault();const fromId=wellDragId.current,toId=wellDragOver.current;if(!fromId||fromId===toId)return;setWellnessItems(prev=>{const arr=[...prev];const fi=arr.findIndex(x=>x.id===fromId),ti=arr.findIndex(x=>x.id===toId);const[item]=arr.splice(fi,1);arr.splice(ti,0,item);return arr;});wellDragId.current=null;wellDragOver.current=null;}} onDragOver={e=>e.preventDefault()}>
+                    {wellnessItems.map(item=>{
+                      const doneTw=wellnessThisWeek(item.id);
+                      const pct=Math.min(100,item.targetPerWeek>0?(doneTw/item.targetPerWeek)*100:0);
+                      const todayCount=wellnessCountOnDate(item.id,todayStr());
+                      const isEditing=editingWellnessId===item.id;
+                      if(isEditing) return (
+                        <div key={item.id} style={{...gSm,padding:"12px 13px",marginBottom:7,borderRadius:12}}>
+                          <div style={{display:"flex",gap:7,marginBottom:7}}>
+                            <div style={{position:"relative"}}>
+                              <button onClick={()=>setShowWellEmoji(v=>v?false:item.id)}
+                                style={{background:"rgba(255,255,255,0.85)",border:"1.5px solid rgba(0,0,0,0.1)",borderRadius:8,width:36,height:36,fontSize:17,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                                {editWellEmoji}
+                              </button>
+                              {showWellEmoji===item.id&&(
+                                <div style={{position:"absolute",top:42,left:0,zIndex:200,display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:3,background:"rgba(255,255,255,0.98)",border:"1px solid rgba(0,0,0,0.1)",borderRadius:12,padding:8,boxShadow:"0 8px 28px rgba(0,0,0,0.12)"}}>
+                                  {["🏃","🧘","💪","🚴","🏊","😴","🌳","📵","🧠","💆","🤸","🚶","📓","🌬️","🎨","🥗","🎯","🏋","🧗","⛹"].map(e=>(
+                                    <button key={e} onClick={()=>{setEditWellEmoji(e);setShowWellEmoji(false);}} style={{background:"none",border:"none",fontSize:16,cursor:"pointer",padding:3,borderRadius:6}}>{e}</button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                            <input style={{...inputStyle,fontSize:13}} value={editWellName} onChange={e=>setEditWellName(e.target.value)}/>
+                          </div>
+                          <div style={{display:"flex",gap:7,alignItems:"center",marginBottom:8}}>
+                            <span style={{fontSize:11,color:"#888",flexShrink:0}}>Target:</span>
+                            <input style={{...inputStyle,fontSize:13,width:60,flex:"none"}} type="number" min="1" max="21" value={editWellTarget} onChange={e=>setEditWellTarget(e.target.value)}/>
+                            <span style={{fontSize:11,color:"#aaa",flexShrink:0}}>x/week</span>
+                            <select value={editWellCat} onChange={e=>setEditWellCat(e.target.value)}
+                              style={{...inputStyle,fontSize:12,flex:"none",width:"auto",padding:"8px 10px"}}>
+                              <option value="exercise">Exercise</option>
+                              <option value="mental">Mental health</option>
+                            </select>
+                          </div>
+                          <div style={{display:"flex",gap:7}}>
+                            <button style={{...btnPrimary,fontSize:12,padding:"8px 14px",flex:1}} onClick={()=>{
+                              setWellnessItems(prev=>prev.map(x=>x.id===item.id?{...x,name:editWellName,emoji:editWellEmoji,targetPerWeek:Math.max(1,Number(editWellTarget)||3),category:editWellCat}:x));
+                              setEditingWellnessId(null);setShowWellEmoji(false);
+                            }}>Save</button>
+                            <button style={{...btnGhost,fontSize:12,padding:"8px 12px"}} onClick={()=>{setEditingWellnessId(null);setShowWellEmoji(false);}}>Cancel</button>
+                          </div>
+                        </div>
+                      );
+                      return (
+                        <div key={item.id} draggable
+                          onDragStart={e=>{wellDragId.current=item.id;e.dataTransfer.effectAllowed="move";}}
+                          onDragOver={e=>{e.preventDefault();wellDragOver.current=item.id;}}
+                          style={{...gSm,padding:"11px 13px",marginBottom:7,display:"flex",alignItems:"center",gap:10,
+                            border:todayCount>0?"1.5px solid "+item.color:"1px solid rgba(255,255,255,0.85)",
+                            boxShadow:todayCount>0?"0 4px 16px "+item.color+"28":"0 1px 8px rgba(0,0,0,0.04)",
+                            transition:"all 0.15s",cursor:"default"}}>
+                          <div style={{display:"flex",flexDirection:"column",gap:2.5,opacity:0.2,cursor:"grab",flexShrink:0}}>
+                            {[0,1,2].map(i=><div key={i} style={{width:12,height:1.5,background:"#1a1a2e",borderRadius:1}}/>)}
+                          </div>
+                          {/* Emoji - tap to log */}
+                          <div onClick={()=>logWellness(item.id)}
+                            style={{fontSize:20,lineHeight:1,cursor:"pointer",flexShrink:0,transition:"transform 0.1s",userSelect:"none"}}>
+                            {item.emoji}
+                          </div>
+                          <div style={{flex:1,minWidth:0}}>
+                            <div style={{fontSize:13,fontWeight:500,marginBottom:4,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{item.name}</div>
+                            <div style={{height:3,background:"rgba(0,0,0,0.07)",borderRadius:2,overflow:"hidden"}}>
+                              <div style={{width:pct+"%",height:"100%",borderRadius:2,background:pct>=100?"#2da86a":item.color,transition:"width 0.4s"}}/>
+                            </div>
+                            <div style={{fontSize:10,color:pct>=100?"#2da86a":"#bbb",marginTop:2}}>{doneTw}{" / "}{item.targetPerWeek}x this week{pct>=100?" done":""}</div>
+                          </div>
+                          {/* Today count + undo */}
+                          {todayCount>0&&(
+                            <div style={{display:"flex",alignItems:"center",gap:3,background:"rgba(0,0,0,0.06)",borderRadius:20,padding:"3px 8px",flexShrink:0}}>
+                              <span style={{fontSize:12,fontWeight:700,color:item.color,minWidth:14,textAlign:"center"}}>{todayCount}</span>
+                              <button onClick={e=>{e.stopPropagation();undoWellness(item.id);}}
+                                style={{background:"none",border:"none",cursor:"pointer",color:"#aaa",fontSize:14,padding:"0 1px",lineHeight:1,display:"flex",alignItems:"center"}}>−</button>
+                            </div>
+                          )}
+                          <button onClick={e=>{e.stopPropagation();setEditingWellnessId(item.id);setEditWellName(item.name);setEditWellEmoji(item.emoji);setEditWellTarget(String(item.targetPerWeek));setEditWellCat(item.category||"exercise");}}
+                            style={{background:"none",border:"none",cursor:"pointer",color:"#ccc",fontSize:13,padding:"2px 4px",lineHeight:1,flexShrink:0}}>✏️</button>
+                          <button onClick={e=>{e.stopPropagation();setWellnessItems(prev=>prev.filter(i=>i.id!==item.id));}}
+                            style={{background:"none",border:"none",cursor:"pointer",color:"#ddd",fontSize:18,padding:"0 2px",lineHeight:1,flexShrink:0}}>x</button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {addingWellness?(
+                    <div style={{...gSm,padding:13,marginBottom:8}}>
+                      <div style={{display:"flex",gap:7,marginBottom:7}}>
+                        <div style={{position:"relative"}}>
+                          <button onClick={()=>setShowWellEmoji(v=>v?false:"new")}
+                            style={{background:"rgba(255,255,255,0.85)",border:"1.5px solid rgba(0,0,0,0.1)",borderRadius:10,width:40,height:40,fontSize:18,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                            {newWellEmoji}
+                          </button>
+                          {showWellEmoji==="new"&&(
+                            <div style={{position:"absolute",top:48,left:0,zIndex:200,display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:4,background:"rgba(255,255,255,0.98)",border:"1px solid rgba(0,0,0,0.1)",borderRadius:14,padding:10,boxShadow:"0 8px 28px rgba(0,0,0,0.12)"}}>
+                              {["🏃","🧘","💪","🚴","🏊","😴","🌳","📵","🧠","💆","🤸","🚶","📓","🌬️","🎨","🥗","🎯","🏋","🧗","⛹"].map(e=>(
+                                <button key={e} onClick={()=>{setNewWellEmoji(e);setShowWellEmoji(false);}} style={{background:"none",border:"none",fontSize:17,cursor:"pointer",padding:4,borderRadius:8}}>{e}</button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <input style={{...inputStyle,fontSize:13}} placeholder="Habit name..." value={newWellName} onChange={e=>setNewWellName(e.target.value)} autoFocus/>
+                      </div>
+                      <div style={{display:"flex",gap:7,alignItems:"center",marginBottom:7}}>
+                        <span style={{fontSize:12,color:"#888",flexShrink:0}}>Target:</span>
+                        <input style={{...inputStyle,fontSize:13,width:64,flex:"none"}} type="number" placeholder="3" min="1" max="21" value={newWellTarget} onChange={e=>setNewWellTarget(e.target.value)}/>
+                        <span style={{fontSize:12,color:"#aaa",flexShrink:0}}>x / week</span>
+                        <select value={editWellCat} onChange={e=>setEditWellCat(e.target.value)}
+                          style={{...inputStyle,fontSize:12,flex:"none",width:"auto",padding:"8px 10px"}}>
+                          <option value="exercise">Exercise</option>
+                          <option value="mental">Mental health</option>
+                        </select>
+                      </div>
+                      <div style={{display:"flex",gap:7}}>
+                        <button style={{...btnPrimary,fontSize:13,padding:"9px 16px"}} onClick={()=>{
+                          if(!newWellName.trim())return;
+                          const used=wellnessItems.map(i=>i.color);
+                          const color=wellnessWELL_COLORS.find(c=>!used.includes(c))||wellnessWELL_COLORS[wellnessItems.length%wellnessWELL_COLORS.length];
+                          setWellnessItems(prev=>[...prev,{id:Date.now(),name:newWellName.trim(),emoji:newWellEmoji,color,targetPerWeek:Math.max(1,Number(newWellTarget)||3),category:editWellCat}]);
+                          setNewWellName("");setNewWellEmoji("🏃");setNewWellTarget("3");setAddingWellness(false);setEditWellCat("exercise");
+                        }}>Add</button>
+                        <button style={btnGhost} onClick={()=>{setAddingWellness(false);setShowWellEmoji(false);}}>Cancel</button>
+                      </div>
+                    </div>
+                  ):(
+                    <button onClick={()=>setAddingWellness(true)}
+                      style={{background:"rgba(255,255,255,0.5)",border:"1.5px dashed rgba(0,0,0,0.12)",borderRadius:12,padding:"10px 14px",width:"100%",cursor:"pointer",color:"#bbb",fontSize:13,fontWeight:500,display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
+                      <span style={{fontSize:15}}>+</span> Add habit
+                    </button>
+                  )}
+                </div>
+
+            {projects.length>0&&(
+              <div>
+                <div style={{height:1,background:"rgba(0,0,0,0.07)",margin:"22px 0 18px"}}/>
+                <div style={{...g,padding:"20px",marginBottom:14}}>
+                  <div style={{display:"flex",alignItems:"flex-end",gap:10,marginBottom:16}}>
+                    <div>
+                      <div style={{fontSize:10,color:"#bbb",letterSpacing:"0.12em",textTransform:"uppercase",fontWeight:600,marginBottom:2}}>This week</div>
+                      <div style={{display:"flex",alignItems:"baseline",gap:5}}>
+                        <span style={{fontFamily:"Playfair Display,serif",fontSize:42,fontWeight:900,letterSpacing:"-0.03em",lineHeight:1}}>{twh.toFixed(1)}</span>
+                        <span style={{fontSize:14,color:"#bbb"}}>hrs</span>
+                      </div>
+                    </div>
+                    <div style={{marginLeft:"auto",textAlign:"right",paddingBottom:4}}>
+                      <div style={{fontSize:10,color:"#bbb",marginBottom:1}}>avg / work day</div>
+                      <div style={{fontSize:19,fontWeight:700,color:avg<2?"#e87d2a":avg>6?"#e05c5c":"#2da86a"}}>{avg.toFixed(1)}h</div>
+                    </div>
+                  </div>
+                  <div style={{display:"flex",gap:6,marginBottom:18}}>
+                    {[["Rest",""+restDays,null],["Work",""+DAYS.filter((_,i)=>daily[i]>0).length,null],["Best",Math.max(...daily.map(fh)).toFixed(1)+"h",null],["#",""+projects.length,"#8b44d4"]].map(([l,v,c])=>(
+                      <div key={l} style={{flex:1,textAlign:"center",padding:"10px 4px",background:"rgba(255,255,255,0.6)",border:"1px solid rgba(255,255,255,0.85)",borderRadius:10}}>
+                        <div style={{fontSize:15,fontWeight:700,marginBottom:1,color:c||"#1a1a2e"}}>{v}</div>
+                        <div style={{fontSize:9,color:"#bbb",letterSpacing:"0.07em",textTransform:"uppercase",fontWeight:600}}>{l}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{display:"flex",gap:3,alignItems:"flex-end",height:68,marginBottom:8}}>
+                    {DAYS.map((day,di)=>{
+                      const dt=daily[di],h=fh(dt),colH=maxDay>0?(h/maxDay)*54:0,isToday=di===3;
+                      return (
+                        <div key={day} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:3,flex:1}}>
+                          <div style={{fontSize:8,color:dt===0?"#e0e0e0":"#aaa",fontWeight:500,minHeight:11}}>{dt>0?h.toFixed(1)+"h":""}</div>
+                          <div style={{width:"100%",height:54,display:"flex",flexDirection:"column",justifyContent:"flex-end"}}>
+                            {dt===0?<div style={{width:"100%",height:3,background:"#ececec",borderRadius:2}}/>:
+                              [...projects].reverse().map((p,pi,arr)=>{const ms=wl[p.id]?.[di]||0,pct=dt>0?ms/dt:0,bh=Math.max(pct*colH,ms>0?2:0);return<div key={p.id} style={{width:"100%",height:bh,background:p.color,opacity:0.78,borderRadius:pi===arr.length-1?"2px 2px 0 0":0}}/>;})
+                            }
+                          </div>
+                          <div style={{fontSize:9,letterSpacing:"0.03em",color:isToday?"#1a1a2e":"#bbb",fontWeight:isToday?700:400}}>{day}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:4}}>
+                    {projects.map(p=><div key={p.id} style={{display:"flex",alignItems:"center",gap:4}}><div style={{width:7,height:7,borderRadius:2,background:p.color,opacity:0.8}}/><span style={{fontSize:10,color:"#aaa"}}>{p.name}</span></div>)}
+                  </div>
+                </div>
+
+                <div style={{...gSm,padding:"14px 16px",marginBottom:12}}>
+                  <div style={{fontSize:10,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.1em",fontWeight:600,marginBottom:11}}>Hours per project</div>
+                  {pwt.map(({p,total})=>{const h=fh(total),pct=twh>0?h/twh*100:0;return(
+                    <div key={p.id} style={{display:"flex",alignItems:"center",gap:9,marginBottom:9}}>
+                      <div style={{width:7,height:7,borderRadius:2,background:p.color,opacity:0.8,flexShrink:0}}/>
+                      <span style={{fontSize:13,color:"#555",flex:1,minWidth:0,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{p.name}</span>
+                      <span style={{fontSize:13,fontWeight:700,color:"#1a1a2e",marginRight:6,flexShrink:0}}>{h.toFixed(1)}h</span>
+                      <div style={{width:60,background:"rgba(0,0,0,0.07)",borderRadius:3,height:4,flexShrink:0}}><div style={{width:pct+"%",height:"100%",background:p.color,opacity:0.8,borderRadius:3}}/></div>
+                      <span style={{fontSize:10,color:"#bbb",width:24,textAlign:"right",flexShrink:0}}>{Math.round(pct)}%</span>
+                    </div>
+                  );})}
+                </div>
+
+                {/* Wellness - past 7 days */}
+                {(()=>{
+                  const exItems=wellnessItems.filter(item=>item.category==="exercise"||["🏃","💪","🚴","🏊","🤸","🧗","🏋","🚶"].includes(item.emoji));
+                  const mhItems=wellnessItems.filter(item=>item.category==="mental"||["🧘","📓","🌬️","💆","🧠","📵"].includes(item.emoji));
+                  const allGroups=[{items:exItems,label:"Exercise",color:"#e87d2a"},{items:mhItems,label:"Mental health",color:"#8b44d4"}].filter(g=>g.items.length>0);
+                  if(!allGroups.length)return null;
+                  const today=todayStr();
+                  const past7=Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return d.getFullYear()+"-"+(d.getMonth()+1).toString().padStart(2,"0")+"-"+d.getDate().toString().padStart(2,"0");});
+                  const dLabels=past7.map(ds=>{const d=new Date(ds+"T12:00:00");return["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][d.getDay()];});
+                  return (
+                    <div style={{...gSm,padding:"14px 16px",marginTop:8}}>
+                      <div style={{fontSize:10,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.1em",fontWeight:600,marginBottom:12}}>Wellness - past 7 days</div>
+                      {allGroups.map(({items,label,color})=>(
+                        <div key={label} style={{marginBottom:12}}>
+                          <div style={{fontSize:9,color:color,textTransform:"uppercase",letterSpacing:"0.08em",fontWeight:700,marginBottom:6}}>{label}</div>
+                          {items.map(item=>{
+                            const counts=past7.map(dateStr=>wellnessCountOnDate(item.id,dateStr));
+                            const maxCount=Math.max(...counts,1);
+                            return (
+                              <div key={item.id} style={{display:"grid",gridTemplateColumns:"90px repeat(7,1fr)",gap:4,marginBottom:5}}>
+                                <div style={{display:"flex",alignItems:"center",gap:4,paddingRight:4}}>
+                                  <span style={{fontSize:12}}>{item.emoji}</span>
+                                  <span style={{fontSize:10,color:"#555",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{item.name}</span>
+                                </div>
+                                {past7.map((dateStr,di)=>{
+                                  const count=counts[di];
+                                  const isToday=dateStr===today;
+                                  const bg=count>0?item.color:"rgba(0,0,0,0.05)";
+                                  const op=count>0?Math.min(0.4+(count/maxCount)*0.6,1):1;
+                                  return (
+                                    <div key={dateStr} onClick={()=>dateStr===today?(logWellness(item.id)):(wellnessCountOnDate(item.id,dateStr)>0?undoWellness(item.id):logWellness(item.id))}
+                                      style={{height:22,borderRadius:5,background:bg,opacity:op,border:isToday&&count===0?"1.5px solid "+item.color+"50":"1.5px solid transparent",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",transition:"all 0.15s"}}>
+                                      {count>1&&<span style={{fontSize:9,color:"#fff",fontWeight:700}}>{count}</span>}
+                                      {count===1&&<svg width="8" height="8" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
+                      <div style={{display:"grid",gridTemplateColumns:"90px repeat(7,1fr)",gap:4,marginTop:4}}>
+                        <div/>
+                        {dLabels.map((d,i)=>(
+                          <div key={i} style={{textAlign:"center",fontSize:9,color:past7[i]===today?"#1a1a2e":"#bbb",fontWeight:past7[i]===today?700:400,textTransform:"uppercase"}}>{d}</div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+
+
+                {/* Reality */}
+                <div style={{...gSm,padding:"14px 16px",marginTop:8}}>
+                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
+                    <div style={{fontSize:10,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.1em",fontWeight:600}}>Reality - 40h work week</div>
+                    <span style={{fontSize:12,fontWeight:700,color:workPct>=100?"#2da86a":workPct>=75?"#c9a020":"#e05c5c"}}>{twh.toFixed(1)}h</span>
+                  </div>
+                  <div style={{display:"flex",flexWrap:"wrap",gap:2,marginBottom:10}}>
+                    {Array.from({length:WORK_WEEK_H}).map((_,i)=>{
+                      const filled=i<Math.floor(twh),partial=!filled&&i===Math.floor(twh)&&(twh%1)>0,pp=partial?Math.round((twh%1)*100):0;
+                      let col="rgba(0,0,0,0.06)";
+                      if(filled||partial){let cum=0;for(const p of liveProjects){const ph=fh(p.totalTime);if(i<cum+ph){col=p.color;break;}cum+=ph;}}
+                      return <div key={i} style={{flex:1,minWidth:6,height:18,borderRadius:3,background:partial?"linear-gradient(90deg,"+col+" "+pp+"%, rgba(0,0,0,0.06) "+pp+"%)":col,opacity:filled||partial?0.75:1}}/>;
+                    })}
+                  </div>
+                  <div style={{height:5,background:"rgba(0,0,0,0.07)",borderRadius:3,overflow:"hidden",marginBottom:8}}>
+                    <div style={{width:workPct+"%",height:"100%",borderRadius:3,background:workPct>=100?"#2da86a":workPct>=75?"#c9a020":"#2980d4",transition:"width 0.5s"}}/>
+                  </div>
+                  <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+                    <span style={{fontSize:11,color:"#bbb"}}>0h to 40h target</span>
+                    {workPct>=100
+                      ?<span style={{fontSize:12,color:"#2da86a",fontWeight:600}}>Full week done</span>
+                      :<span style={{fontSize:12,color:"#555"}}>you are at <strong style={{color:"#1a1a2e"}}>{Math.round(workPct)}%</strong> of a full work week</span>
+                    }
+                  </div>
+                </div>
+                {/* Summary stats */}
+                <div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap"}}>
+                  {[
+                    ["All Time",fh(totalTracked).toFixed(1)+"h",null],
+                    ["Projects",""+projects.length,null],
+                    ["Active",""+projects.filter(p=>p.active).length,projects.some(p=>p.active)?"#2da86a":"#ccc"],
+                    ["Rest this wk",restHours.toFixed(1)+"h","#1aaa8a"],
+                  ].map(([l,v,c])=>(
+                    <div key={l} style={{...gSm,padding:"11px 14px",flex:"1 1 80px",minWidth:80}}>
+                      <div style={{fontSize:9,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.08em",fontWeight:600,marginBottom:3}}>{l}</div>
+                      <div style={{fontSize:17,fontWeight:700,color:c||"#1a1a2e"}}>{v}</div>
+                    </div>
+                  ))}
+                {/* Monthly exercise calendar */}
+                {(()=>{
+                  const exItems=wellnessItems.filter(item=>item.category==="exercise"||["🏃","💪","🚴","🏊","🤸","🧗","🏋","🚶"].includes(item.emoji));
+                  if(!exItems.length)return null;
+                  const today=todayStr();
+                  const days=getMonthDays(wellHistMonth);
+                  const dayOffset=(new Date(wellHistMonth+"-01T12:00:00").getDay()+6)%7;
+                  return (
+                    <div style={{...gSm,padding:"14px 16px",marginTop:10}}>
+                      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
+                        <div style={{fontSize:10,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.1em",fontWeight:600}}>Exercise monthly</div>
+                        <div style={{display:"flex",alignItems:"center",gap:5}}>
+                          <button onClick={()=>{const[y,m]=wellHistMonth.split("-").map(Number);const d=new Date(y,m-2,1);setWellHistMonth(d.getFullYear()+"-"+(d.getMonth()+1).toString().padStart(2,"0"));}}
+                            style={{...btnSmall,padding:"3px 8px",fontSize:11}}>{"<"}</button>
+                          <span style={{fontSize:11,fontWeight:600,color:"#1a1a2e",minWidth:80,textAlign:"center"}}>{new Date(wellHistMonth+"-01T12:00:00").toLocaleDateString("en-US",{month:"short",year:"numeric"})}</span>
+                          <button onClick={()=>{const[y,m]=wellHistMonth.split("-").map(Number);const d=new Date(y,m,1);setWellHistMonth(d.getFullYear()+"-"+(d.getMonth()+1).toString().padStart(2,"0"));}}
+                            style={{...btnSmall,padding:"3px 8px",fontSize:11}}>{">"}</button>
+                        </div>
+                      </div>
+                      <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:3,marginBottom:4}}>
+                        {["M","T","W","T","F","S","S"].map((d,i)=><div key={i} style={{textAlign:"center",fontSize:9,color:"#ccc",fontWeight:600}}>{d}</div>)}
+                      </div>
+                      <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:3}}>
+                        {Array.from({length:dayOffset}).map((_,i)=><div key={"e"+i}/>)}
+                        {days.map(dateStr=>{
+                          const sessions=exItems.filter(item=>wellnessOnDate(item.id,dateStr));
+                          const count=wellnessLog.filter(l=>exItems.some(it=>it.id===l.itemId)&&l.date===dateStr).length;
+                          const isFuture=dateStr>today;
+                          const isToday=dateStr===today;
+                          const dayNum=parseInt(dateStr.split("-")[2]);
+                          const alpha=count===0?0:count===1?0.35:count===2?0.6:count>=3?0.85:0;
+                          return (
+                            <div key={dateStr} style={{aspectRatio:"1",borderRadius:4,background:count>0?"rgba(45,168,106,"+alpha+")":"rgba(0,0,0,0.04)",border:isToday?"2px solid #2da86a":"2px solid transparent",opacity:isFuture?0.3:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center"}}
+                              title={dateStr+": "+count+" session"+(count!==1?"s":"")}>
+                              <span style={{fontSize:9,color:count>0?(alpha>0.5?"#fff":"#2da86a"):"#bbb",fontWeight:isToday?700:400,lineHeight:1}}>{dayNum}</span>
+                              {count>0&&<div style={{display:"flex",gap:1,marginTop:1}}>
+                                {sessions.slice(0,3).map((item,i)=><div key={i} style={{width:3,height:3,borderRadius:"50%",background:item.color}}/>)}
+                              </div>}
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div style={{display:"flex",gap:5,marginTop:8,flexWrap:"wrap"}}>
+                        {exItems.map(item=>{
+                          const count=wellnessCountForMonth(item.id,wellHistMonth);
+                          return count>0?(
+                            <div key={item.id} style={{display:"flex",alignItems:"center",gap:4,padding:"3px 8px",background:"rgba(255,255,255,0.6)",borderRadius:7,border:"1px solid rgba(0,0,0,0.05)"}}>
+                              <span style={{fontSize:11}}>{item.emoji}</span>
+                              <span style={{fontSize:10,color:"#555"}}>{item.name}</span>
+                              <span style={{fontSize:11,fontWeight:700,color:item.color}}>{count}x</span>
+                            </div>
+                          ):null;
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+                {/* Monthly exercise calendar */}
+                {(()=>{
+                  const exItems=wellnessItems.filter(item=>item.isExercise||["🏃","💪","🚴","🏊","🤸","🧗","🏋","🚶"].includes(item.emoji));
+                  if(!exItems.length)return null;
+                  const today=todayStr();
+                  const days=getMonthDays(wellHistMonth);
+                  const dayOffset=(new Date(wellHistMonth+"-01T12:00:00").getDay()+6)%7;
+                  return (
+                    <div style={{...gSm,padding:"14px 16px",marginTop:10}}>
+                      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
+                        <div style={{fontSize:10,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.1em",fontWeight:600}}>Exercise monthly</div>
+                        <div style={{display:"flex",alignItems:"center",gap:5}}>
+                          <button onClick={()=>{const[y,m]=wellHistMonth.split("-").map(Number);const d=new Date(y,m-2,1);setWellHistMonth(d.getFullYear()+"-"+(d.getMonth()+1).toString().padStart(2,"0"));}}
+                            style={{...btnSmall,padding:"3px 8px",fontSize:11}}>{"<"}</button>
+                          <span style={{fontSize:11,fontWeight:600,color:"#1a1a2e",minWidth:80,textAlign:"center"}}>{new Date(wellHistMonth+"-01T12:00:00").toLocaleDateString("en-US",{month:"short",year:"numeric"})}</span>
+                          <button onClick={()=>{const[y,m]=wellHistMonth.split("-").map(Number);const d=new Date(y,m,1);setWellHistMonth(d.getFullYear()+"-"+(d.getMonth()+1).toString().padStart(2,"0"));}}
+                            style={{...btnSmall,padding:"3px 8px",fontSize:11}}>{">"}</button>
+                        </div>
+                      </div>
+                      <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:3,marginBottom:4}}>
+                        {["M","T","W","T","F","S","S"].map((d,i)=><div key={i} style={{textAlign:"center",fontSize:9,color:"#ccc",fontWeight:600}}>{d}</div>)}
+                      </div>
+                      <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:3}}>
+                        {Array.from({length:dayOffset}).map((_,i)=><div key={"e"+i}/>)}
+                        {days.map(dateStr=>{
+                          const sessions=exItems.filter(item=>wellnessOnDate(item.id,dateStr));
+                          const count=sessions.length;
+                          const isFuture=dateStr>today;
+                          const isToday=dateStr===today;
+                          const dayNum=parseInt(dateStr.split("-")[2]);
+                          const alpha=count===0?0:count===1?0.35:count===2?0.65:0.9;
+                          return (
+                            <div key={dateStr} style={{aspectRatio:"1",borderRadius:4,background:count>0?"rgba(45,168,106,"+alpha+")":"rgba(0,0,0,0.04)",border:isToday?"2px solid #2da86a":"2px solid transparent",opacity:isFuture?0.3:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center"}}
+                              title={dateStr+": "+count+" session"+(count!==1?"s":"")}>
+                              <span style={{fontSize:9,color:count>0?(alpha>0.5?"#fff":"#2da86a"):"#bbb",fontWeight:isToday?700:400,lineHeight:1}}>{dayNum}</span>
+                              {count>0&&<div style={{display:"flex",gap:1,marginTop:1}}>
+                                {sessions.slice(0,3).map((item,i)=><div key={i} style={{width:3,height:3,borderRadius:"50%",background:item.color}}/>)}
+                              </div>}
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <div style={{display:"flex",gap:5,marginTop:8,flexWrap:"wrap"}}>
+                        {exItems.map(item=>{
+                          const count=wellnessCountForMonth(item.id,wellHistMonth);
+                          return count>0?(
+                            <div key={item.id} style={{display:"flex",alignItems:"center",gap:4,padding:"3px 8px",background:"rgba(255,255,255,0.6)",borderRadius:7,border:"1px solid rgba(0,0,0,0.05)"}}>
+                              <span style={{fontSize:11}}>{item.emoji}</span>
+                              <span style={{fontSize:10,color:"#555"}}>{item.name}</span>
+                              <span style={{fontSize:11,fontWeight:700,color:item.color}}>{count}x</span>
+                            </div>
+                          ):null;
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+{/* --- PAGE 2: CLINICAL --- */}
+        {page==="clinical"&&(
+          <div className="fadeUp">
+            {(()=>{
+              const intervention=clinical.find(c=>c.name==="Intervention Hours")||clinical[0];
+              const assessment=clinical.find(c=>c.name==="Assessment Hours")||clinical[1];
+              const supervision=clinical.find(c=>c.name==="Supervision Hours")||clinical[2];
+              const ordered=[intervention,assessment,supervision].filter(Boolean);
+              return (
+                <div style={{...g,padding:"18px 18px 14px",marginBottom:14}}>
+                  <div style={{fontSize:10,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.1em",fontWeight:600,marginBottom:14}}>Clinical Hours</div>
+                  {ordered.map((cat,ci)=>{
+                    if(!cat)return null;
+                    const pct=Math.min(100,cat.goal>0?cat.logged/cat.goal*100:0),over=cat.logged>=cat.goal;
+                    return (
+                      <div key={cat.id} style={{marginBottom:ci<ordered.length-1?14:0}}>
+                        <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:7}}>
+                          <span style={{fontSize:20,lineHeight:1,flexShrink:0}}>{cat.icon}</span>
+                          <div style={{flex:1,minWidth:0}}>
+                            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:3}}>
+                              <span style={{fontSize:14,fontWeight:600,color:"#1a1a2e"}}>{cat.name}</span>
+                              <span style={{fontSize:12,fontWeight:700,color:over?"#2da86a":cat.color}}>{cat.logged}<span style={{fontSize:10,color:"#bbb",fontWeight:400}}>/{cat.goal}h</span></span>
+                            </div>
+                            <div style={{height:5,background:"rgba(0,0,0,0.07)",borderRadius:3,overflow:"hidden"}}>
+                              <div style={{width:pct+"%",height:"100%",borderRadius:3,background:over?"linear-gradient(90deg,"+cat.color+",#2da86a)":cat.color,transition:"width 0.5s"}}/>
+                            </div>
+                          </div>
+                          <div style={{display:"flex",gap:5,flexShrink:0}}>
+                            <button style={{background:"rgba(0,0,0,0.04)",border:"none",borderRadius:7,padding:"4px 9px",cursor:"pointer",fontSize:11,color:"#666"}} onClick={()=>{setLogModal({cid:cat.id,sid:null,name:cat.name});setLogVal(String(cat.logged));}}>Edit</button>
+                            <button style={{background:"rgba(0,0,0,0.04)",border:"none",borderRadius:7,padding:"4px 9px",cursor:"pointer",fontSize:11,color:"#666"}} onClick={()=>{setGoalModal({cid:cat.id,sid:null,name:cat.name});setGoalVal(String(cat.goal));}}>Goal</button>
+                          </div>
+                        </div>
+                        {cat.subcats&&cat.subcats.map(sub=>{
+                          const sp=Math.min(100,sub.goal>0?sub.logged/sub.goal*100:0),so=sub.logged>=sub.goal;
+                          return (
+                            <div key={sub.id} style={{marginLeft:32,marginBottom:4,padding:"8px 10px",background:"rgba(0,0,0,0.025)",borderRadius:9,borderLeft:"2px solid "+cat.color+"40"}}>
+                              <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
+                                <span style={{fontSize:13}}>{sub.icon}</span>
+                                <span style={{fontSize:12,fontWeight:500,color:"#555",flex:1}}>{sub.name}</span>
+                                <span style={{fontSize:11,fontWeight:700,color:so?"#2da86a":"#aaa"}}>{sub.logged}<span style={{fontSize:10,color:"#ccc",fontWeight:400}}>/{sub.goal}</span></span>
+                                <button style={{background:"rgba(0,0,0,0.04)",border:"none",borderRadius:6,padding:"3px 7px",cursor:"pointer",fontSize:10,color:"#888"}} onClick={()=>{setLogModal({cid:cat.id,sid:sub.id,name:sub.name});setLogVal(String(sub.logged));}}>Edit</button>
+                              </div>
+                              <div style={{height:3,background:"rgba(0,0,0,0.07)",borderRadius:2,overflow:"hidden"}}>
+                                <div style={{width:sp+"%",height:"100%",borderRadius:2,background:so?"#2da86a":cat.color,transition:"width 0.5s"}}/>
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {ci<ordered.length-1&&<div style={{height:1,background:"rgba(0,0,0,0.05)",marginTop:14}}/>}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+
+            {addingCat?(
+              <div style={{...gSm,padding:17,marginBottom:10}}>
+                <div style={{fontSize:10,color:"#bbb",fontWeight:600,marginBottom:12}}>NEW CATEGORY</div>
+                <div style={{display:"flex",gap:8,marginBottom:10,position:"relative"}}>
+                  <div style={{position:"relative"}}>
+                    <button onClick={()=>setShowIconPick(v=>!v)} style={{background:"rgba(255,255,255,0.85)",border:"1.5px solid rgba(0,0,0,0.1)",borderRadius:10,width:44,height:44,fontSize:20,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>{newCatIcon}</button>
+                    {showIconPick&&<div style={{position:"absolute",top:52,left:0,zIndex:100,display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:4,background:"rgba(255,255,255,0.97)",border:"1px solid rgba(0,0,0,0.1)",borderRadius:14,padding:10,boxShadow:"0 8px 28px rgba(0,0,0,0.12)"}}>
+                      {CAT_ICONS.map(ic=><button key={ic} onClick={()=>{setNewCatIcon(ic);setShowIconPick(false);}} style={{background:"none",border:"none",fontSize:18,cursor:"pointer",padding:6,borderRadius:8}}>{ic}</button>)}
+                    </div>}
+                  </div>
+                  <input style={{...inputStyle,fontSize:15}} placeholder="category name" value={newCatName} onChange={e=>setNewCatName(e.target.value)}/>
+                </div>
+                <div style={{display:"flex",gap:8,alignItems:"center"}}>
+                  <input style={{...inputStyle,fontSize:15,width:120,flex:"none"}} type="number" placeholder="goal hrs" value={newCatGoal} onChange={e=>setNewCatGoal(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")addCat();}}/>
+                  <span style={{fontSize:12,color:"#bbb",flexShrink:0}}>hrs</span>
+                  <div style={{flex:1}}/>
+                  <button style={btnPrimary} onClick={addCat}>Add</button>
+                  <button style={btnGhost} onClick={()=>{setAddingCat(false);setShowIconPick(false);}}>X</button>
+                </div>
+              </div>
+            ):(
+              <button onClick={()=>setAddingCat(true)} style={{background:"rgba(255,255,255,0.5)",border:"1.5px dashed rgba(0,0,0,0.12)",borderRadius:13,padding:"13px 16px",width:"100%",cursor:"pointer",color:"#bbb",fontSize:14,fontWeight:500,display:"flex",alignItems:"center",gap:8}}>
+                <span style={{fontSize:18}}>+</span> Add category
+              </button>
+            )}
+          </div>
+        )}
+
+{/* --- PAGE 3: MILESTONES --- */}
+        {page==="milestones"&&(
+          <div className="fadeUp">
+            <div style={{...g,padding:"20px",marginBottom:16,position:"relative",overflow:"hidden"}}>
+              <div style={{position:"absolute",top:-30,right:-30,width:120,height:120,borderRadius:"50%",background:"rgba(139,68,212,0.07)",pointerEvents:"none"}}/>
+              <div style={{display:"flex",alignItems:"flex-end",gap:10,marginBottom:14,position:"relative"}}>
+                <div>
+                  <span style={{fontFamily:"Playfair Display,serif",fontSize:48,lineHeight:1,fontWeight:900,letterSpacing:"-0.03em"}}>{doneCount}</span>
+                  <div style={{fontSize:12,color:"#bbb",marginTop:2}}>{msPct===100?"Ph.Done!":(100-msPct).toFixed(0)+"% to go"}</div>
+                </div>
+                <div style={{fontSize:12,color:"#bbb",paddingBottom:4}}>of {milestones.length}</div>
+                {msPct===100&&<div className="crown" style={{marginLeft:"auto",fontSize:28,paddingBottom:4}}>👑</div>}
+              </div>
+              <div style={{height:7,background:"rgba(0,0,0,0.07)",borderRadius:4,overflow:"hidden"}}>
+                <div style={{width:msPct+"%",height:"100%",borderRadius:4,background:"linear-gradient(90deg,#2980d4,#8b44d4,#e05c5c)",transition:"width 0.6s"}}/>
+              </div>
+              <div style={{display:"flex",justifyContent:"space-between",marginTop:4}}>
+                <span style={{fontSize:9,color:"#ddd",letterSpacing:"0.12em",fontWeight:600}}>START</span>
+                <span style={{fontSize:9,color:"#ddd",letterSpacing:"0.12em",fontWeight:600}}>Ph.DONE</span>
+              </div>
+            </div>
+
+            <div style={{display:"flex",gap:8,marginBottom:14}}>
+              <button onClick={()=>{if(window.confirm("Reset to default UH PhD milestones?"))setMilestones(DEFAULT_MS_UH.map((m,i)=>({...m,id:Date.now()+i,completed:false,rewards:[]})));}} style={{...btnSmall,background:"rgba(255,255,255,0.7)",border:"1px solid rgba(0,0,0,0.08)",fontSize:12,padding:"8px 14px"}}>Reset defaults</button>
+              <button onClick={()=>setAddingMilestone(true)} style={{...btnSmall,background:"rgba(255,255,255,0.7)",border:"1px solid rgba(0,0,0,0.08)",fontSize:12,padding:"8px 14px",marginLeft:"auto"}}>+ Add milestone</button>
+            </div>
+
+            {addingMilestone&&(
+              <div style={{...gSm,padding:16,marginBottom:12}}>
+                <div style={{fontSize:10,color:"#bbb",fontWeight:600,marginBottom:10}}>NEW MILESTONE</div>
+                <input style={{...inputStyle,fontSize:14,marginBottom:8,display:"block"}} placeholder="Milestone name..." value={newMsTitle} onChange={e=>setNewMsTitle(e.target.value)} autoFocus/>
+                <input style={{...inputStyle,fontSize:14,marginBottom:8,display:"block"}} placeholder="Description (optional)" value={newMsDesc} onChange={e=>setNewMsDesc(e.target.value)}/>
+                <div style={{display:"flex",gap:8,alignItems:"center",marginBottom:10}}>
+                  <span style={{fontSize:13,color:"#888"}}>Category:</span>
+                  <select value={newMsCat} onChange={e=>setNewMsCat(e.target.value)} style={{...inputStyle,fontSize:13,flex:"none",width:"auto",padding:"8px 10px"}}>
+                    {Object.keys(MS_COLORS).map(k=><option key={k} value={k}>{k}</option>)}
+                  </select>
+                  <input style={{...inputStyle,fontSize:20,flex:"none",width:52,textAlign:"center",padding:"8px"}} placeholder="Icon" value={newMsIcon} onChange={e=>setNewMsIcon(e.target.value)}/>
+                </div>
+                <div style={{display:"flex",gap:8}}>
+                  <button style={btnPrimary} onClick={()=>{if(!newMsTitle.trim())return;setMilestones(prev=>[...prev,{id:Date.now(),title:newMsTitle.trim(),desc:newMsDesc.trim(),icon:newMsIcon||"📌",category:newMsCat,completed:false,rewards:[]}]);setNewMsTitle("");setNewMsDesc("");setNewMsIcon("");setNewMsCat("academic");setAddingMilestone(false);}}>Add</button>
+                  <button style={btnGhost} onClick={()=>setAddingMilestone(false)}>X</button>
+                </div>
+              </div>
+            )}
+
+            {(()=>{
+              const groups={};
+              milestones.forEach(m=>{if(!groups[m.category])groups[m.category]=[];groups[m.category].push(m);});
+              const catOrder=["start","foundation","coursework","candidacy","masters","comps","dissertation","internship","practicum","annual","finish","academic","research","writing","admin"];
+              const ordered=catOrder.filter(k=>groups[k]).concat(Object.keys(groups).filter(k=>!catOrder.includes(k)));
+              return ordered.map(cat=>{
+                const items=groups[cat],cc=MS_COLORS[cat]||"#888",catDone=items.filter(m=>m.completed).length;
+                return (
+                  <div key={cat} style={{marginBottom:10}}>
+                    <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6,paddingLeft:2}}>
+                      <div style={{width:8,height:8,borderRadius:2,background:cc,flexShrink:0}}/>
+                      <span style={{fontSize:10,color:cc,textTransform:"uppercase",letterSpacing:"0.1em",fontWeight:700}}>{cat}</span>
+                      <span style={{fontSize:10,color:"#ccc",marginLeft:"auto"}}>{catDone} / {items.length}</span>
+                    </div>
+                    <div style={{...g,padding:"2px 0"}}>
+                      {items.map((m,idx)=>{
+                        const isExpanded=expandedMs===m.id;
+                        return (
+                          <div key={m.id} style={{borderBottom:idx<items.length-1?"1px solid rgba(0,0,0,0.04)":"none"}}
+                            onDragOver={e=>{e.preventDefault();msDragOver.current=m.id;}}
+                            onDrop={e=>{e.preventDefault();const fromId=msDragId.current,toId=msDragOver.current;if(!fromId||fromId===toId)return;setMilestones(prev=>{const arr=[...prev];const fi=arr.findIndex(x=>x.id===fromId),ti=arr.findIndex(x=>x.id===toId);const[item]=arr.splice(fi,1);arr.splice(ti,0,item);return arr;});msDragId.current=null;msDragOver.current=null;}}>
+                            <div style={{display:"flex",alignItems:"flex-start",gap:10,padding:"11px 16px",cursor:"pointer"}} onClick={()=>{if(!m.isCourseTracker)toggleMs(m.id);setExpandedMs(isExpanded?null:m.id);}}>
+                              <div draggable onDragStart={e=>{e.stopPropagation();msDragId.current=m.id;}} onClick={e=>e.stopPropagation()} style={{display:"flex",flexDirection:"column",gap:2,opacity:0.2,cursor:"grab",paddingTop:4,flexShrink:0}}>
+                                {[0,1,2].map(i=><div key={i} style={{width:12,height:1.5,background:"#1a1a2e",borderRadius:1}}/>)}
+                              </div>
+                              <div style={{width:21,height:21,borderRadius:"50%",border:m.completed?"2px solid "+cc:"2px solid #ddd",background:m.completed?cc:"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginTop:1,transition:"all 0.2s"}}>
+                                {m.completed&&<svg width="10" height="10" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                              </div>
+                              <div style={{flex:1,minWidth:0}}>
+                                <div style={{fontSize:13,fontWeight:m.completed?400:500,color:m.completed?"#bbb":"#1a1a2e",textDecoration:m.completed?"line-through":"none",textDecorationColor:"#ddd",marginBottom:1,lineHeight:1.4}}>{m.icon} {m.title}</div>
+                                {m.isCourseTracker
+                                  ?<div style={{fontSize:11,color:"#bbb"}}>{courses.filter(c=>c.done).length} / {courses.length} courses complete</div>
+                                  :m.desc&&<div style={{fontSize:11,color:"#ccc"}}>{m.desc}</div>
+                                }
+                                {m.rewards&&m.rewards.length>0&&(
+                                  <div style={{display:"flex",gap:4,flexWrap:"wrap",marginTop:4}}>
+                                    {m.rewards.map(r=><span key={r.id} style={{fontSize:10,padding:"2px 7px",borderRadius:20,background:r.claimed?"rgba(0,0,0,0.04)":m.completed?"rgba(45,168,106,0.1)":"rgba(0,0,0,0.04)",border:"1px solid "+(r.claimed?"rgba(0,0,0,0.06)":m.completed?"rgba(45,168,106,0.25)":"rgba(0,0,0,0.06)"),color:r.claimed?"#ccc":m.completed?"#2da86a":"#aaa",textDecoration:r.claimed?"line-through":"none"}}>{r.emoji} {r.name}</span>)}
+                                  </div>
+                                )}
+                              </div>
+                              <div style={{display:"flex",flexDirection:"column",alignItems:"flex-end",gap:4,flexShrink:0}}>
+                                <button onClick={e=>{e.stopPropagation();setMilestones(prev=>prev.filter(x=>x.id!==m.id));}} style={{background:"none",border:"none",cursor:"pointer",color:"#ddd",fontSize:16,padding:"0 2px",lineHeight:1}}>x</button>
+                                <svg width="13" height="13" viewBox="0 0 14 14" fill="none" style={{transform:isExpanded?"rotate(180deg)":"rotate(0deg)",transition:"transform 0.2s",opacity:0.25}}>
+                                  <path d="M3 5l4 4 4-4" stroke="#1a1a2e" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+                                </svg>
+                              </div>
+                            </div>
+
+                            {isExpanded&&(m.isCourseTracker?(
+                              <div style={{padding:"0 12px 14px",background:"rgba(0,0,0,0.012)"}}>
+                                {(()=>{
+                                  const total=courses.length,done=courses.filter(c=>c.done).length,pct=total>0?Math.round(done/total*100):0;
+                                  const coreDone=courses.filter(c=>c.group!=="Health Psych Optional"&&c.group!=="Research Electives"&&c.done).length;
+                                  const coreTotal=courses.filter(c=>c.group!=="Health Psych Optional"&&c.group!=="Research Electives").length;
+                                  return (
+                                    <div style={{marginBottom:14}}>
+                                      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:5}}>
+                                        <span style={{fontSize:10,color:"#bbb",fontWeight:600,textTransform:"uppercase",letterSpacing:"0.08em"}}>Progress</span>
+                                        <span style={{fontSize:11,color:"#555"}}><strong style={{color:"#1a1a2e"}}>{done}</strong>{" / "}{total} total - <strong style={{color:"#8b44d4"}}>{coreDone} / {coreTotal}</strong> required</span>
+                                      </div>
+                                      <div style={{height:6,background:"rgba(0,0,0,0.07)",borderRadius:3,overflow:"hidden"}}>
+                                        <div style={{width:pct+"%",height:"100%",borderRadius:3,background:"linear-gradient(90deg,#2980d4,#8b44d4)",transition:"width 0.5s"}}/>
+                                      </div>
+                                    </div>
+                                  );
+                                })()}
+                                {(()=>{
+                                  const grpMap={};
+                                  courses.forEach(c=>{if(!grpMap[c.group])grpMap[c.group]=[];grpMap[c.group].push(c);});
+                                  return COURSE_GROUPS.filter(g=>grpMap[g]).map(grp=>{
+                                    const items=grpMap[grp],gc=GROUP_COLORS[grp]||"#888",grpDone=items.filter(c=>c.done).length;
+                                    return (
+                                      <div key={grp} style={{marginBottom:12}}>
+                                        <div style={{display:"flex",alignItems:"center",gap:7,marginBottom:6,paddingBottom:5,borderBottom:"1px solid "+gc+"22"}}>
+                                          <div style={{width:6,height:6,borderRadius:1,background:gc,flexShrink:0}}/>
+                                          <span style={{fontSize:10,color:gc,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.08em",flex:1}}>{GROUP_LABELS[grp]||grp}</span>
+                                          <span style={{fontSize:10,color:"#bbb"}}>{grpDone} / {items.length}</span>
+                                        </div>
+                                        {items.map(c=>(
+                                          editingCourse===c.id?(
+                                            <div key={c.id} style={{background:"rgba(255,255,255,0.7)",borderRadius:10,padding:10,marginBottom:6}}>
+                                              <input style={{...inputStyle,fontSize:12,padding:"7px 10px",marginBottom:6,display:"block",width:"100%"}} placeholder="Code" value={newCourseCode} onChange={e=>setNewCourseCode(e.target.value)}/>
+                                              <input style={{...inputStyle,fontSize:12,padding:"7px 10px",marginBottom:6,display:"block",width:"100%"}} placeholder="Name" value={newCourseName} onChange={e=>setNewCourseName(e.target.value)}/>
+                                              <input style={{...inputStyle,fontSize:12,padding:"7px 10px",marginBottom:8,display:"block",width:"100%"}} placeholder="Note (optional)" value={newCourseAlt} onChange={e=>setNewCourseAlt(e.target.value)}/>
+                                              <div style={{display:"flex",gap:6}}>
+                                                <button style={{...btnPrimary,fontSize:12,padding:"8px 14px",flex:1}} onClick={()=>{setCourses(prev=>prev.map(x=>x.id===c.id?{...x,code:newCourseCode,name:newCourseName,alt:newCourseAlt}:x));setEditingCourse(null);}}>Save</button>
+                                                <button style={{...btnGhost,fontSize:12,padding:"8px 12px"}} onClick={()=>setEditingCourse(null)}>X</button>
+                                              </div>
+                                            </div>
+                                          ):(
+                                            <div key={c.id} style={{display:"flex",alignItems:"flex-start",gap:9,padding:"7px 4px",borderRadius:8,marginBottom:2,background:c.done?"rgba(45,168,106,0.04)":"transparent"}}>
+                                              <div onClick={()=>setCourses(prev=>prev.map(x=>x.id===c.id?{...x,done:!x.done}:x))} style={{width:16,height:16,borderRadius:4,flexShrink:0,marginTop:2,cursor:"pointer",border:c.done?"2px solid #2da86a":"2px solid #ddd",background:c.done?"#2da86a":"transparent",display:"flex",alignItems:"center",justifyContent:"center",transition:"all 0.15s"}}>
+                                                {c.done&&<svg width="9" height="9" viewBox="0 0 10 10" fill="none"><path d="M1.5 5l2.5 2.5 4.5-4.5" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                                              </div>
+                                              <div style={{flex:1,minWidth:0}}>
+                                                <div style={{fontSize:11,fontWeight:600,color:c.done?"#bbb":"#1a1a2e",textDecoration:c.done?"line-through":"none",lineHeight:1.3,marginBottom:1}}>{c.code}</div>
+                                                <div style={{fontSize:12,color:c.done?"#ccc":"#555",textDecoration:c.done?"line-through":"none",lineHeight:1.4}}>{c.name}</div>
+                                                {c.alt&&<div style={{fontSize:10,color:"#bbb",marginTop:1,fontStyle:"italic"}}>{c.alt}</div>}
+                                              </div>
+                                              <div style={{display:"flex",gap:4,flexShrink:0}}>
+                                                <button onClick={()=>{setEditingCourse(c.id);setNewCourseCode(c.code);setNewCourseName(c.name);setNewCourseAlt(c.alt||"");}} style={{background:"none",border:"none",cursor:"pointer",color:"#ccc",fontSize:13,padding:"2px 4px"}}>Edit</button>
+                                                <button onClick={()=>setCourses(prev=>prev.filter(x=>x.id!==c.id))} style={{background:"none",border:"none",cursor:"pointer",color:"#ddd",fontSize:15,padding:"2px 3px",lineHeight:1}}>x</button>
+                                              </div>
+                                            </div>
+                                          )
+                                        ))}
+                                      </div>
+                                    );
+                                  });
+                                })()}
+                                {addingCourse?(
+                                  <div style={{background:"rgba(255,255,255,0.7)",borderRadius:10,padding:10,marginTop:4}}>
+                                    <div style={{fontSize:10,color:"#bbb",fontWeight:600,marginBottom:8}}>ADD COURSE</div>
+                                    <select value={newCourseGroup} onChange={e=>setNewCourseGroup(e.target.value)} style={{...inputStyle,fontSize:12,padding:"7px 10px",marginBottom:6,display:"block",width:"100%",flex:"none"}}>
+                                      {COURSE_GROUPS.map(g=><option key={g} value={g}>{GROUP_LABELS[g]||g}</option>)}
+                                    </select>
+                                    <input style={{...inputStyle,fontSize:12,padding:"7px 10px",marginBottom:6,display:"block",width:"100%"}} placeholder="Course code (e.g. PHLS 8302)" value={newCourseCode} onChange={e=>setNewCourseCode(e.target.value)} autoFocus/>
+                                    <input style={{...inputStyle,fontSize:12,padding:"7px 10px",marginBottom:6,display:"block",width:"100%"}} placeholder="Course name" value={newCourseName} onChange={e=>setNewCourseName(e.target.value)}/>
+                                    <input style={{...inputStyle,fontSize:12,padding:"7px 10px",marginBottom:8,display:"block",width:"100%"}} placeholder="Note (optional)" value={newCourseAlt} onChange={e=>setNewCourseAlt(e.target.value)}/>
+                                    <div style={{display:"flex",gap:7}}>
+                                      <button style={{...btnPrimary,fontSize:12,padding:"9px 14px",flex:1}} onClick={()=>{if(!newCourseName.trim())return;setCourses(prev=>[...prev,{id:"c"+Date.now(),group:newCourseGroup,code:newCourseCode.trim(),name:newCourseName.trim(),alt:newCourseAlt.trim(),done:false}]);setNewCourseCode("");setNewCourseName("");setNewCourseAlt("");setAddingCourse(false);}}>Add Course</button>
+                                      <button style={{...btnGhost,fontSize:12,padding:"9px 12px"}} onClick={()=>setAddingCourse(false)}>X</button>
+                                    </div>
+                                  </div>
+                                ):(
+                                  <button onClick={()=>{setAddingCourse(true);setNewCourseCode("");setNewCourseName("");setNewCourseAlt("");}} style={{background:"rgba(255,255,255,0.55)",border:"1.5px dashed rgba(0,0,0,0.1)",borderRadius:9,padding:"8px 13px",width:"100%",cursor:"pointer",color:"#bbb",fontSize:12,fontWeight:500,display:"flex",alignItems:"center",gap:6,marginTop:4}}>
+                                    <span style={{fontSize:14}}>+</span> Add course
+                                  </button>
+                                )}
+                              </div>
+                            ):(
+                              <div style={{padding:"0 16px 12px",background:"rgba(0,0,0,0.015)"}}>
+                                <div style={{fontSize:10,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.1em",fontWeight:600,marginBottom:8}}>Rewards</div>
+                                {m.rewards&&m.rewards.map(r=>(
+                                  <div key={r.id} style={{display:"flex",alignItems:"center",gap:8,marginBottom:6,background:"rgba(255,255,255,0.6)",borderRadius:9,padding:"8px 11px",border:"1px solid "+(r.claimed?"rgba(0,0,0,0.05)":m.completed?"rgba(45,168,106,0.15)":"rgba(0,0,0,0.05)"),opacity:r.claimed?0.55:1}}>
+                                    <span style={{fontSize:20,lineHeight:1,filter:r.claimed?"grayscale(1)":""}}>{r.emoji}</span>
+                                    <span style={{flex:1,fontSize:12,fontWeight:500,color:r.claimed?"#bbb":"#1a1a2e",textDecoration:r.claimed?"line-through":"none"}}>{r.name}</span>
+                                    {m.completed&&<button onClick={()=>claimReward(m.id,r.id)} style={{background:r.claimed?"rgba(0,0,0,0.07)":"#1a1a2e",color:r.claimed?"#aaa":"#fff",border:"none",borderRadius:7,padding:"5px 10px",fontSize:10,fontWeight:600,cursor:"pointer"}}>{r.claimed?"done":"claim"}</button>}
+                                    {!m.completed&&<span style={{fontSize:10,color:"#ccc"}}>locked</span>}
+                                    <button onClick={()=>delReward(m.id,r.id)} style={{background:"none",border:"none",cursor:"pointer",color:"#ddd",fontSize:15,padding:"0 2px"}}>x</button>
+                                  </div>
+                                ))}
+                                {addingRewFor===m.id?(
+                                  <div>
+                                    <div style={{display:"flex",gap:7,marginBottom:7,position:"relative"}}>
+                                      <div style={{position:"relative"}}>
+                                        <button onClick={()=>setShowEmojiFor(v=>v===m.id?null:m.id)} style={{background:"rgba(255,255,255,0.85)",border:"1.5px solid rgba(0,0,0,0.1)",borderRadius:9,width:38,height:38,fontSize:17,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{newRewEmoji}</button>
+                                        {showEmojiFor===m.id&&<div style={{position:"absolute",bottom:44,left:0,zIndex:200,display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:4,background:"rgba(255,255,255,0.98)",border:"1px solid rgba(0,0,0,0.1)",borderRadius:14,padding:10,boxShadow:"0 -8px 28px rgba(0,0,0,0.12)"}}>
+                                          {EMOJIS.map(e=><button key={e} onClick={()=>{setNewRewEmoji(e);setShowEmojiFor(null);}} style={{background:"none",border:"none",fontSize:17,cursor:"pointer",padding:5,borderRadius:8}}>{e}</button>)}
+                                        </div>}
+                                      </div>
+                                      <input style={{...inputStyle,fontSize:13,height:38,padding:"0 11px"}} placeholder="reward name..." value={newRewName} onChange={e=>setNewRewName(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")addReward(m.id);}} autoFocus/>
+                                    </div>
+                                    <div style={{display:"flex",gap:7}}>
+                                      <button style={{...btnPrimary,fontSize:12,padding:"9px 14px",flex:1}} onClick={()=>addReward(m.id)}>Add Reward</button>
+                                      <button style={{...btnGhost,fontSize:12,padding:"9px 12px"}} onClick={()=>{setAddingRewFor(null);setNewRewName("");}}>X</button>
+                                    </div>
+                                  </div>
+                                ):(
+                                  <button onClick={()=>{setAddingRewFor(m.id);setNewRewName("");setNewRewEmoji("🎁");}} style={{background:"rgba(255,255,255,0.55)",border:"1.5px dashed rgba(0,0,0,0.1)",borderRadius:9,padding:"8px 13px",width:"100%",cursor:"pointer",color:"#bbb",fontSize:12,fontWeight:500,display:"flex",alignItems:"center",gap:6}}>
+                                    <span style={{fontSize:14}}>+</span> Add reward
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              });
+            })()}
+          </div>
+        )}
+
+      </div>
+
+      {/* Tab bar */}
+      <div style={{position:"fixed",bottom:0,left:"50%",transform:"translateX(-50%)",width:"100%",maxWidth:430,zIndex:50}}>
+        <div style={{background:"rgba(255,255,255,0.82)",borderTop:"1px solid rgba(255,255,255,0.9)",padding:"10px 0",paddingBottom:"calc(10px + env(safe-area-inset-bottom, 0px))",display:"flex",justifyContent:"space-around",alignItems:"center"}}>
+          {[["time",<IconTimer active={page==="time"}/>],["clinical",<IconClipboard active={page==="clinical"}/>],["milestones",<IconFlag active={page==="milestones"}/>]].map(([id,icon])=>(
+            <button key={id} onClick={()=>setPage(id)} style={{background:"none",border:"none",cursor:"pointer",padding:"6px 20px",display:"flex",flexDirection:"column",alignItems:"center",gap:4,position:"relative"}}>
+              {icon}
+              {page===id&&<div style={{width:4,height:4,borderRadius:"50%",background:"#1a1a2e",position:"absolute",bottom:-2}}/>}
+            </button>
+          ))}
+        </div>
+      </div>
+
+{/* Time edit modal */}
+      {timeEditModal&&(
+        <div onClick={()=>setTimeEditModal(null)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.22)",zIndex:300,display:"flex",alignItems:"flex-end",justifyContent:"center",padding:18}}>
+          <div onClick={e=>e.stopPropagation()} style={{background:"rgba(248,249,253,0.98)",border:"1px solid rgba(255,255,255,0.9)",borderRadius:22,padding:24,width:"100%",maxWidth:420,boxShadow:"0 8px 40px rgba(0,0,0,0.14)"}}>
+            <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:4}}>
+              <div style={{width:10,height:10,borderRadius:"50%",background:timeEditModal.color}}/>
+              <div style={{fontFamily:"Playfair Display,serif",fontSize:22,fontWeight:700}}>Edit Time</div>
+            </div>
+            <div style={{fontSize:13,color:"#aaa",marginBottom:20,fontWeight:500}}>{timeEditModal.name}</div>
+            <div style={{display:"flex",gap:10,alignItems:"center",marginBottom:6}}>
+              <div style={{flex:1}}>
+                <div style={{fontSize:10,color:"#bbb",fontWeight:600,textTransform:"uppercase",marginBottom:6}}>Hours</div>
+                <input type="number" value={timeEditH} onChange={e=>setTimeEditH(e.target.value)} placeholder="0" style={{...inputStyle,fontSize:28,fontWeight:700,textAlign:"center",padding:"14px 10px",width:"100%"}}/>
+              </div>
+              <div style={{fontSize:24,color:"#ccc",paddingTop:22,fontWeight:300}}>:</div>
+              <div style={{flex:1}}>
+                <div style={{fontSize:10,color:"#bbb",fontWeight:600,textTransform:"uppercase",marginBottom:6}}>Minutes</div>
+                <input type="number" value={timeEditM} onChange={e=>setTimeEditM(e.target.value)} placeholder="0" min="0" max="59" style={{...inputStyle,fontSize:28,fontWeight:700,textAlign:"center",padding:"14px 10px",width:"100%"}}/>
+              </div>
+            </div>
+            <div style={{fontSize:11,color:"#bbb",textAlign:"center",marginBottom:20}}>overrides recorded time</div>
+            <div style={{display:"flex",gap:8}}>
+              <button style={{...btnPrimary,flex:1}} onClick={saveTimeEdit}>Save</button>
+              <button style={btnGhost} onClick={()=>setTimeEditModal(null)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Rest log modal */}
+      {restModal&&(
+        <div onClick={()=>setRestModal(false)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.22)",zIndex:300,display:"flex",alignItems:"flex-end",justifyContent:"center",padding:18}}>
+          <div onClick={e=>e.stopPropagation()} style={{background:"rgba(248,249,253,0.98)",border:"1px solid rgba(255,255,255,0.9)",borderRadius:22,padding:24,width:"100%",maxWidth:420,boxShadow:"0 8px 40px rgba(0,0,0,0.14)"}}>
+            <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:4}}>
+              <span style={{fontSize:22}}>🌿</span>
+              <div style={{fontFamily:"Playfair Display,serif",fontSize:22,fontWeight:700}}>Log Rest Hours</div>
+            </div>
+            <div style={{fontSize:13,color:"#aaa",marginBottom:12,fontWeight:500}}>Intentional rest this week — sleep, mindfulness, movement, offline time</div>
+            <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:16}}>
+              {[0.5,1,2,4,8].map(v=>(
+                <button key={v} onClick={()=>setRestVal(String(Number(restVal||0)+v))}
+                  style={{background:"rgba(26,170,138,0.08)",border:"1px solid rgba(26,170,138,0.2)",borderRadius:8,padding:"6px 12px",cursor:"pointer",fontSize:12,color:"#1aaa8a",fontWeight:600}}>
+                  +{v}h
+                </button>
+              ))}
+            </div>
+            <input type="number" value={restVal} onChange={e=>setRestVal(e.target.value)} autoFocus placeholder="0"
+              onKeyDown={e=>{if(e.key==="Enter"){const v=Math.max(0,Number(restVal)||0);setRestHours(v);setRestModal(false);}}}
+              style={{...inputStyle,fontSize:34,fontWeight:700,textAlign:"center",padding:"16px 20px",width:"100%",marginBottom:6}}/>
+            <div style={{fontSize:11,color:"#bbb",textAlign:"center",marginBottom:20}}>total rest hours logged this week</div>
+            <div style={{display:"flex",gap:8}}>
+              <button style={{...btnPrimary,flex:1}} onClick={()=>{const v=Math.max(0,Number(restVal)||0);setRestHours(v);setRestModal(false);}}>Save</button>
+              <button style={btnGhost} onClick={()=>setRestModal(false)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Log modal */}
+      {logModal&&(
+        <div onClick={()=>setLogModal(null)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.22)",zIndex:300,display:"flex",alignItems:"flex-end",justifyContent:"center",padding:18}}>
+          <div onClick={e=>e.stopPropagation()} style={{background:"rgba(248,249,253,0.98)",border:"1px solid rgba(255,255,255,0.9)",borderRadius:22,padding:24,width:"100%",maxWidth:420,boxShadow:"0 8px 40px rgba(0,0,0,0.14)"}}>
+            <div style={{fontFamily:"Playfair Display,serif",fontSize:22,fontWeight:700,marginBottom:4}}>Log Progress</div>
+            <div style={{fontSize:13,color:"#aaa",marginBottom:20,fontWeight:500}}>{logModal.name}</div>
+            <input type="number" value={logVal} onChange={e=>setLogVal(e.target.value)} autoFocus placeholder="0" onKeyDown={e=>{if(e.key==="Enter")saveLog();}} style={{...inputStyle,fontSize:34,fontWeight:700,textAlign:"center",padding:"16px 20px",width:"100%",marginBottom:6}}/>
+            <div style={{fontSize:11,color:"#bbb",textAlign:"center",marginBottom:20}}>total logged to date</div>
+            <div style={{display:"flex",gap:8}}>
+              <button style={{...btnPrimary,flex:1}} onClick={saveLog}>Save</button>
+              <button style={btnGhost} onClick={()=>setLogModal(null)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Goal modal */}
+      {goalModal&&(
+        <div onClick={()=>setGoalModal(null)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.22)",zIndex:300,display:"flex",alignItems:"flex-end",justifyContent:"center",padding:18}}>
+          <div onClick={e=>e.stopPropagation()} style={{background:"rgba(248,249,253,0.98)",border:"1px solid rgba(255,255,255,0.9)",borderRadius:22,padding:24,width:"100%",maxWidth:420,boxShadow:"0 8px 40px rgba(0,0,0,0.14)"}}>
+            <div style={{fontFamily:"Playfair Display,serif",fontSize:22,fontWeight:700,marginBottom:4}}>Set Goal</div>
+            <div style={{fontSize:13,color:"#aaa",marginBottom:20,fontWeight:500}}>{goalModal.name}</div>
+            <input type="number" value={goalVal} onChange={e=>setGoalVal(e.target.value)} autoFocus placeholder="0" onKeyDown={e=>{if(e.key==="Enter")saveGoal();}} style={{...inputStyle,fontSize:34,fontWeight:700,textAlign:"center",padding:"16px 20px",width:"100%",marginBottom:6}}/>
+            <div style={{fontSize:11,color:"#bbb",textAlign:"center",marginBottom:20}}>your target number</div>
+            <div style={{display:"flex",gap:8}}>
+              <button style={{...btnPrimary,flex:1}} onClick={saveGoal}>Save Goal</button>
+              <button style={btnGhost} onClick={()=>setGoalModal(null)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
