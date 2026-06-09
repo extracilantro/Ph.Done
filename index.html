@@ -1104,16 +1104,8 @@ function App(){
                 </div>
 
                 <div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap"}}>
-                  {[
-                    ["All Time",fh(totalTracked).toFixed(1)+"h",null],
-                    ["Projects",""+projects.length,null],
-                    ["Active",""+projects.filter(p=>p.active).length,projects.some(p=>p.active)?"#2da86a":"#ccc"],
-                    ["Rest this wk",restHours.toFixed(1)+"h","#1aaa8a"],
-                  ].map(([l,v,c])=>(
-                    <div key={l} style={{...gSm,padding:"11px 14px",flex:"1 1 80px",minWidth:80}}>
-                      <div style={{fontSize:9,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.08em",fontWeight:600,marginBottom:3}}>{l}</div>
-                      <div style={{fontSize:17,fontWeight:700,color:c||"#1a1a2e"}}>{v}</div>
-                    </div>
+                  {[].map(([l,v,c])=>(
+                    <div key={l}/>
                   ))}
                 </div>
               {/* Exercise monthly calendar - full width */}
