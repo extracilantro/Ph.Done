@@ -12,6 +12,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
     html, body { height:100%; background:#f2eef8; }
@@ -23,9 +24,11 @@
     @keyframes fadeUp { from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);} }
     @keyframes crownPop { 0%{transform:scale(0) rotate(-20deg);}100%{transform:scale(1) rotate(0);} }
     @keyframes slowDrift { 0%,100%{transform:translate(-50%,-54%) scale(1);}50%{transform:translate(-50%,-54%) scale(1.07) translateY(-14px);} }
+    @keyframes goalPop { 0%{transform:scale(0.92);opacity:0;}100%{transform:scale(1);opacity:1;} }
     .pulse { animation:pulse 1.4s ease-in-out infinite; }
     .crown { animation:crownPop 0.5s cubic-bezier(0.34,1.56,0.64,1); }
     .fadeUp { animation:fadeUp 0.22s ease; }
+    .goalPop { animation:goalPop 0.18s ease; }
     button { -webkit-tap-highlight-color:transparent; }
     button:active { opacity:0.7; }
     .proj-row { transition:opacity 0.15s; }
@@ -41,6 +44,8 @@ const CAT_COLORS = ["#2980d4","#2da86a","#e87d2a","#8b44d4","#c2407e","#c9a020",
 const MS_COLORS = {start:"#2980d4",foundation:"#2980d4",coursework:"#8b44d4",candidacy:"#2da86a",masters:"#c9a020",comps:"#e87d2a",dissertation:"#e05c5c",internship:"#c2407e",practicum:"#1aaa8a",annual:"#c9a020",finish:"#e05c5c",academic:"#8b44d4",research:"#2da86a",writing:"#e87d2a",admin:"#c9a020"};
 const COLOR_PALETTE = ["#e05c5c","#e87d2a","#c9a020","#2da86a","#2980d4","#8b44d4","#c2407e","#1aaa8a","#f06292","#ff7043","#ffd54f","#66bb6a","#42a5f5","#ab47bc","#26c6da","#d4e157","#78909c","#8d6e63","#ef5350","#7e57c2","#26a69a","#ec407a","#5c6bc0","#ff8a65"];
 const EMOJIS = ["🎁","🍕","🍜","🍣","✈️","🎮","👟","💅","🛁","🎬","🥂","🍰","🏖️","🎧","📖","🛍️","🌸","🍫","🎵","🧘","🏃","🎨"];
+const GOAL_EMOJIS = ["🎯","🏆","⭐","💡","🔥","🚀","💪","🌟","✨","📌","🎓","📝","💎","🌈","⚡","🦋","🌱","🏅","🎪","🎨","📊","🧪","🔬","💻","🎵","🌙","☀️","🍀","🦁","🦊"];
+const REW_EMOJIS = ["🎁","🍕","🍜","🍣","✈️","🎮","👟","💅","🛁","🎬","🥂","🍰","🏖️","🎧","📖","🛍️","🌸","🍫","🎵","🧘","🏃","🎨","🍦","🛒","🎪","💆","🎭","🏋","🚗","🌺"];
 const CAT_ICONS = ["🏥","🧠","📋","📝","🩺","💊","🔬","👥","📊","🗂️","💬","✅"];
 const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 
@@ -50,7 +55,6 @@ const DEFAULT_CLINICAL = [
   {id:3,name:"Supervision Hours",icon:"👥",color:"#8b44d4",goal:100,logged:41,subcats:[]},
 ];
 
-// ── Course data ──
 const DEFAULT_COURSES = [
   {id:"c1",group:"Foundational",code:"PSYC 7342",name:"Biological Bases of Behavior",alt:"or PSYC 6308 Neuropsychology",done:false},
   {id:"c2",group:"Foundational",code:"PHLS 8351",name:"History and Philosophy of Psychological Systems",alt:"",done:false},
@@ -98,7 +102,6 @@ const DEFAULT_COURSES = [
   {id:"c44",group:"Research Electives",code:"PHLS 8323",name:"Advanced IRT Theory Models",alt:"Optional",done:false},
 ];
 
-// ── Default milestones (UH PhD handbook) ──
 const DEFAULT_MS_UH = [
   {title:"Submit degree plan (MyAdvisor)",desc:"",icon:"📋",category:"foundation"},
   {title:"Complete doctoral residency",desc:"2 consecutive semesters, 9+ credits each",icon:"🏛️",category:"foundation"},
@@ -146,7 +149,6 @@ const DEFAULT_MS_UH = [
   {title:"Petition to walk in May ceremony",desc:"Optional - if dissertation defended beforehand",icon:"🥂",category:"finish"},
 ];
 
-// ── Helper functions ──
 function fh(ms){ return ms/3600000; }
 function fmt(ms){
   const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),sc=s%60;
@@ -154,14 +156,48 @@ function fmt(ms){
   if(m>0) return m+"m "+sc+"s";
   return sc+"s";
 }
-function makeWeeklyLogs(projects){
+// Returns {logs:{projectId->[ms Mon..Sun]}, monMs} for the week at weekOffset (0=this week,-1=last,etc.)
+function makeWeeklyLogs(projects, sessions, activeProjects, weekOffset){
+  const offset=weekOffset||0;
   const logs={};
-  const patterns=[[0.20,0.00,0.22,0.18,0.28,0.00,0.12],[0.00,0.18,0.24,0.00,0.30,0.16,0.12],[0.14,0.20,0.00,0.22,0.26,0.00,0.18],[0.18,0.16,0.20,0.14,0.20,0.12,0.00],[0.00,0.22,0.18,0.24,0.00,0.20,0.16]];
-  projects.forEach((p,pi)=>{
-    const weights=patterns[pi%patterns.length],total=p.totalTime,wSum=weights.reduce((a,b)=>a+b,0);
-    logs[p.id]=weights.map(w=>wSum>0?(w/wSum)*total:0);
+  projects.forEach(p=>{ logs[p.id]=[0,0,0,0,0,0,0]; });
+  const now=new Date();
+  const dow=now.getDay();
+  const diffToMon=dow===0?-6:1-dow;
+  const monMidnight=new Date(now.getFullYear(),now.getMonth(),now.getDate()+diffToMon+offset*7,0,0,0,0);
+  const monMs=monMidnight.getTime();
+  const sunEndMs=monMs+7*24*3600*1000;
+  sessions.forEach(s=>{
+    if(!logs[s.projectId])return;
+    const start=Math.max(s.startedAt,monMs);
+    const end=Math.min(s.endedAt,sunEndMs);
+    if(end<=start)return;
+    const dayIdx=Math.floor((start-monMs)/(24*3600*1000));
+    if(dayIdx<0||dayIdx>6)return;
+    logs[s.projectId][dayIdx]+=end-start;
   });
-  return logs;
+  if(offset===0){
+    const todayIdx=Math.min(6,Math.max(0,Math.floor((Date.now()-monMs)/(24*3600*1000))));
+    activeProjects.forEach(p=>{
+      if(p.active&&p.startedAt&&logs[p.id]) logs[p.id][todayIdx]+=Date.now()-p.startedAt;
+    });
+  }
+  return {logs, monMs};
+}
+// Returns {projectId->totalMs} for calendar month "YYYY-MM"
+function makeMonthlyTotals(projects, sessions, yearMonth){
+  const [y,m]=yearMonth.split("-").map(Number);
+  const startMs=new Date(y,m-1,1,0,0,0,0).getTime();
+  const endMs=new Date(y,m,1,0,0,0,0).getTime();
+  const totals={};
+  projects.forEach(p=>{ totals[p.id]=0; });
+  sessions.forEach(s=>{
+    if(!totals.hasOwnProperty(s.projectId))return;
+    const start=Math.max(s.startedAt,startMs);
+    const end=Math.min(s.endedAt,endMs);
+    if(end>start) totals[s.projectId]+=end-start;
+  });
+  return totals;
 }
 function getInsights(projects,wl){
   const pwt=projects.map(p=>({p,total:(wl[p.id]||[]).reduce((a,b)=>a+b,0)})).sort((a,b)=>b.total-a.total);
@@ -184,10 +220,28 @@ function getInsights(projects,wl){
   return {twh,avg,daily,pwt,ins,restDays};
 }
 
-// ── LocalStorage ──
-const LS={projects:"phdone_p",clinical:"phdone_c",milestones:"phdone_m",courses:"phdone_courses"};
+const LS={projects:"phdone_p",clinical:"phdone_c",milestones:"phdone_m",courses:"phdone_courses",goals:"phdone_goals",sessions:"phdone_sessions"};
 function lsGet(k,fb){try{const r=localStorage.getItem(k);return r?JSON.parse(r):fb;}catch{return fb;}}
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}
+
+// ── Supabase ──
+const SUPABASE_URL="https://brspjdqgvymhxzgajyqv.supabase.co";
+const SUPABASE_KEY="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJyc3BqZHFndnltaHh6Z2FqeXF2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA4NjY3MjgsImV4cCI6MjA5NjQ0MjcyOH0.zNOFkVJNDWzvFqAcZ4Zf2162_FBxf9dFEjwlL4VCmS0";
+const USER_ID="default_user";
+const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+async function sbSave(data){
+  try{
+    await sb.from("phdone_data").upsert({user_id:USER_ID,...data,updated_at:new Date().toISOString()});
+  }catch(e){console.warn("Supabase save failed",e);}
+}
+async function sbLoad(){
+  try{
+    const{data,error}=await sb.from("phdone_data").select("*").eq("user_id",USER_ID).single();
+    if(error||!data)return null;
+    return data;
+  }catch(e){console.warn("Supabase load failed",e);return null;}
+}
 
 const DEFAULT_PROJECTS=[
   {id:1,name:"Literature Review",color:P_COLORS[0],totalTime:0,active:false,startedAt:null},
@@ -195,7 +249,6 @@ const DEFAULT_PROJECTS=[
   {id:3,name:"Writing Chapter 1",color:P_COLORS[3],totalTime:0,active:false,startedAt:null},
 ];
 
-// ── SVG Icons ──
 const IconTimer=({active})=>(
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
     <circle cx="12" cy="13" r="8" stroke={active?"#1a1a2e":"#bbb"} strokeWidth={active?2.2:1.8}/>
@@ -218,21 +271,15 @@ const IconFlag=({active})=>(
   </svg>
 );
 
-const IconHeart=({active})=>(
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-    <path d="M12 21C12 21 3 14 3 8.5A4.5 4.5 0 0112 6.5 4.5 4.5 0 0121 8.5C21 14 12 21 12 21Z" stroke={active?"#fff":"#999"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill={active?"rgba(255,255,255,0.15)":"none"}/>
-  </svg>
-);
 const g={background:"rgba(255,255,255,0.68)",border:"1px solid rgba(255,255,255,0.88)",borderRadius:18,boxShadow:"0 2px 16px rgba(0,0,0,0.06)"};
 const gSm={background:"rgba(255,255,255,0.62)",border:"1px solid rgba(255,255,255,0.85)",borderRadius:14,boxShadow:"0 1px 8px rgba(0,0,0,0.05)"};
 
-// ── COURSE GROUP CONFIG ──
 const COURSE_GROUPS=["Foundational","Research and Stats","Masters Level","Doctoral Counseling","Clinical Training","Health Psych Optional","Research Electives","Other"];
 const GROUP_COLORS={"Foundational":"#2980d4","Research and Stats":"#8b44d4","Masters Level":"#c9a020","Doctoral Counseling":"#2da86a","Clinical Training":"#e05c5c","Health Psych Optional":"#c2407e","Research Electives":"#1aaa8a","Other":"#78909c"};
 const GROUP_LABELS={"Foundational":"Foundational","Research and Stats":"Research and Stats","Masters Level":"Masters Level","Doctoral Counseling":"Doctoral Counseling","Clinical Training":"Clinical Training","Health Psych Optional":"Health Psych (Optional)","Research Electives":"Research Electives","Other":"Other"};
 
 function App(){
-const [page,setPage]=useState("time");
+  const [page,setPage]=useState("time");
 
   const [projects,setProjects]=useState(()=>{
     const saved=lsGet(LS.projects,DEFAULT_PROJECTS);
@@ -242,18 +289,75 @@ const [page,setPage]=useState("time");
   const [milestones,setMilestones]=useState(()=>lsGet(LS.milestones,DEFAULT_MS_UH.map((m,i)=>({...m,id:i+1,completed:false,rewards:[]}))));
   const [courses,setCourses]=useState(()=>lsGet(LS.courses,DEFAULT_COURSES));
 
+  // ── Goals state ──
+  const [goals,setGoals]=useState(()=>lsGet(LS.goals,[]));
+  // ── Time sessions log (for accurate daily chart) ──
+  const [timeSessions,setTimeSessions]=useState(()=>{
+    const cutoff=Date.now()-90*24*3600*1000;
+    return lsGet(LS.sessions,[]).filter(s=>s.endedAt>cutoff);
+  });
+  const [addingGoal,setAddingGoal]=useState(false);
+  const [newGoalTitle,setNewGoalTitle]=useState("");
+  const [newGoalDesc,setNewGoalDesc]=useState("");
+  const [newGoalEmoji,setNewGoalEmoji]=useState("🎯");
+  const [showGoalEmoji,setShowGoalEmoji]=useState(false);
+  const [expandedGoal,setExpandedGoal]=useState(null);
+  const [addingGoalRew,setAddingGoalRew]=useState(null);
+  const [newGoalRewName,setNewGoalRewName]=useState("");
+  const [newGoalRewEmoji,setNewGoalRewEmoji]=useState("🎁");
+  const [showGoalRewEmoji,setShowGoalRewEmoji]=useState(false);
+
+  // ── Persist to localStorage (instant, offline-safe) ──
   useEffect(()=>{lsSet(LS.projects,projects);},[projects]);
   useEffect(()=>{lsSet(LS.clinical,clinical);},[clinical]);
   useEffect(()=>{lsSet(LS.milestones,milestones);},[milestones]);
   useEffect(()=>{lsSet(LS.courses,courses);},[courses]);
+  useEffect(()=>{lsSet(LS.goals,goals);},[goals]);
+  useEffect(()=>{lsSet(LS.sessions,timeSessions);},[timeSessions]);
   useEffect(()=>{lsSet("phdone_rest",restHours);},[restHours]);
   useEffect(()=>{lsSet("phdone_wellness_items",wellnessItems);},[wellnessItems]);
   useEffect(()=>{lsSet("phdone_wellness_log",wellnessLog);},[wellnessLog]);
 
+  // ── Sync to Supabase (debounced 2s so rapid changes batch together) ──
+  const syncTimer=useRef(null);
+  useEffect(()=>{
+    clearTimeout(syncTimer.current);
+    syncTimer.current=setTimeout(()=>{
+      sbSave({
+        projects,clinical,milestones,courses,goals,
+        time_sessions:timeSessions,
+        rest_hours:restHours,
+        wellness_items:wellnessItems,
+        wellness_log:wellnessLog,
+      });
+    },2000);
+    return()=>clearTimeout(syncTimer.current);
+  },[projects,clinical,milestones,courses,goals,timeSessions,restHours,wellnessItems,wellnessLog]);
+
+  // ── Load from Supabase on first mount ──
+  const [syncStatus,setSyncStatus]=useState("loading"); // "loading"|"synced"|"local"
+  useEffect(()=>{
+    sbLoad().then(data=>{
+      if(!data){setSyncStatus("local");return;}
+      if(data.projects) setProjects(data.projects.map(p=>p.active?{...p,active:false,totalTime:p.totalTime+(Date.now()-(p.startedAt||Date.now())),startedAt:null}:p));
+      if(data.clinical) setClinical(data.clinical);
+      if(data.milestones) setMilestones(data.milestones);
+      if(data.courses) setCourses(data.courses);
+      if(data.goals) setGoals(data.goals);
+      if(data.time_sessions){
+        const cutoff=Date.now()-90*24*3600*1000;
+        setTimeSessions(data.time_sessions.filter(s=>s.endedAt>cutoff));
+      }
+      if(data.rest_hours!=null) setRestHours(data.rest_hours);
+      if(data.wellness_items) setWellnessItems(data.wellness_items);
+      if(data.wellness_log) setWellnessLog(data.wellness_log);
+      setSyncStatus("synced");
+    });
+  },[]);
+
   const [,setTick]=useState(0);
   useEffect(()=>{const t=setInterval(()=>setTick(n=>n+1),1000);return()=>clearInterval(t);},[]);
 
-  // Page 1 state
   const [newProj,setNewProj]=useState("");
   const [addingProj,setAddingProj]=useState(false);
   const [colorPickFor,setColorPickFor]=useState(null);
@@ -263,7 +367,6 @@ const [page,setPage]=useState("time");
   const dragIdx=useRef(null);
   const dragOverIdx=useRef(null);
 
-  // Page 2 state
   const [addingCat,setAddingCat]=useState(false);
   const [newCatName,setNewCatName]=useState("");
   const [newCatIcon,setNewCatIcon]=useState("🏥");
@@ -277,7 +380,6 @@ const [page,setPage]=useState("time");
   const [goalModal,setGoalModal]=useState(null);
   const [goalVal,setGoalVal]=useState("");
 
-  // Page 3 state
   const [expandedMs,setExpandedMs]=useState(null);
   const [addingRewFor,setAddingRewFor]=useState(null);
   const [newRewName,setNewRewName]=useState("");
@@ -292,7 +394,7 @@ const [page,setPage]=useState("time");
   const msDragOver=useRef(null);
   const wellDragId=useRef(null);
   const wellDragOver=useRef(null);
-  // Course tracker state
+
   const [addingCourse,setAddingCourse]=useState(false);
   const [editingCourse,setEditingCourse]=useState(null);
   const [newCourseCode,setNewCourseCode]=useState("");
@@ -302,7 +404,7 @@ const [page,setPage]=useState("time");
   const [restHours,setRestHours]=useState(()=>lsGet("phdone_rest",0));
   const [restModal,setRestModal]=useState(false);
   const [restVal,setRestVal]=useState("");
-  // Wellness state
+
   const [wellnessItems,setWellnessItems]=useState(()=>lsGet("phdone_wellness_items",[
     {id:1,name:"Morning run",emoji:"🏃",color:"#e05c5c",targetPerWeek:4,category:"exercise"},
     {id:2,name:"Strength training",emoji:"💪",color:"#e87d2a",targetPerWeek:3,category:"exercise"},
@@ -323,10 +425,25 @@ const [page,setPage]=useState("time");
   const [editWellTarget,setEditWellTarget]=useState("");
   const [editWellCat,setEditWellCat]=useState("exercise");
   const [wellHistMonth,setWellHistMonth]=useState(()=>{const d=new Date();return d.getFullYear()+"-"+(d.getMonth()+1).toString().padStart(2,"0");});
+  const [chartWeekOffset,setChartWeekOffset]=useState(0); // 0=this week, -1=last week...
+  const [chartMode,setChartMode]=useState("week"); // "week" | "month"
+  const [chartMonth,setChartMonth]=useState(()=>{const d=new Date();return d.getFullYear()+"-"+(d.getMonth()+1).toString().padStart(2,"0");});
 
   // ── Time helpers ──
   const live=p=>p.active&&p.startedAt?p.totalTime+(Date.now()-p.startedAt):p.totalTime;
-  const toggleProj=id=>{const now=Date.now();setProjects(prev=>prev.map(p=>p.id===id?(p.active?{...p,active:false,totalTime:p.totalTime+(now-p.startedAt),startedAt:null}:{...p,active:true,startedAt:now}):p));};
+  const toggleProj=id=>{
+    const now=Date.now();
+    setProjects(prev=>prev.map(p=>{
+      if(p.id!==id)return p;
+      if(p.active){
+        // Stopping — record the session
+        setTimeSessions(s=>[...s,{projectId:id,startedAt:p.startedAt,endedAt:now}]);
+        return{...p,active:false,totalTime:p.totalTime+(now-p.startedAt),startedAt:null};
+      } else {
+        return{...p,active:true,startedAt:now};
+      }
+    }));
+  };
   const delProj=id=>setProjects(prev=>prev.filter(p=>p.id!==id));
   const addProj=()=>{
     if(!newProj.trim())return;
@@ -337,10 +454,39 @@ const [page,setPage]=useState("time");
   };
   const changeColor=(id,color)=>{setProjects(prev=>prev.map(p=>p.id===id?{...p,color}:p));setColorPickFor(null);};
   const openTimeEdit=p=>{const total=live(p),totalSec=Math.floor(total/1000),h=Math.floor(totalSec/3600),m=Math.floor((totalSec%3600)/60);setTimeEditModal({id:p.id,name:p.name,color:p.color});setTimeEditH(String(h));setTimeEditM(String(m));};
-  const saveTimeEdit=()=>{const h=Math.max(0,Number(timeEditH)||0),m=Math.max(0,Math.min(59,Number(timeEditM)||0)),ms=(h*3600+m*60)*1000;setProjects(prev=>prev.map(p=>p.id===timeEditModal.id?{...p,totalTime:ms,active:false,startedAt:null}:p));setTimeEditModal(null);};
+  const saveTimeEdit=()=>{
+    const h=Math.max(0,Number(timeEditH)||0),m=Math.max(0,Math.min(59,Number(timeEditM)||0));
+    const newMs=(h*3600+m*60)*1000;
+    const now=Date.now();
+    // Replace all existing sessions for this project with a single synthetic session ending now
+    // so the chart reflects the manually set total on today's day.
+    setTimeSessions(prev=>{
+      const others=prev.filter(s=>s.projectId!==timeEditModal.id);
+      if(newMs===0)return others;
+      return[...others,{projectId:timeEditModal.id,startedAt:now-newMs,endedAt:now}];
+    });
+    setProjects(prev=>prev.map(p=>p.id===timeEditModal.id?{...p,totalTime:newMs,active:false,startedAt:null}:p));
+    setTimeEditModal(null);
+  };
   const onDragStart=(e,idx)=>{dragIdx.current=idx;e.dataTransfer.effectAllowed="move";};
   const onDragOver=(e,idx)=>{e.preventDefault();dragOverIdx.current=idx;};
   const onDrop=e=>{e.preventDefault();const from=dragIdx.current,to=dragOverIdx.current;if(from===null||to===null||from===to)return;setProjects(prev=>{const arr=[...prev];const[item]=arr.splice(from,1);arr.splice(to,0,item);return arr;});dragIdx.current=null;dragOverIdx.current=null;};
+
+  // ── Goals helpers ──
+  const addGoal=()=>{
+    if(!newGoalTitle.trim())return;
+    setGoals(prev=>[...prev,{id:Date.now(),title:newGoalTitle.trim(),desc:newGoalDesc.trim(),emoji:newGoalEmoji,completed:false,rewards:[],createdAt:Date.now()}]);
+    setNewGoalTitle("");setNewGoalDesc("");setNewGoalEmoji("🎯");setAddingGoal(false);setShowGoalEmoji(false);
+  };
+  const delGoal=id=>setGoals(prev=>prev.filter(g=>g.id!==id));
+  const toggleGoal=id=>setGoals(prev=>prev.map(g=>g.id===id?{...g,completed:!g.completed}:g));
+  const addGoalReward=goalId=>{
+    if(!newGoalRewName.trim())return;
+    setGoals(prev=>prev.map(g=>g.id===goalId?{...g,rewards:[...g.rewards,{id:Date.now(),name:newGoalRewName.trim(),emoji:newGoalRewEmoji,claimed:false}]}:g));
+    setNewGoalRewName("");setNewGoalRewEmoji("🎁");setAddingGoalRew(null);setShowGoalRewEmoji(false);
+  };
+  const delGoalReward=(goalId,rewId)=>setGoals(prev=>prev.map(g=>g.id===goalId?{...g,rewards:g.rewards.filter(r=>r.id!==rewId)}:g));
+  const claimGoalReward=(goalId,rewId)=>setGoals(prev=>prev.map(g=>g.id===goalId?{...g,rewards:g.rewards.map(r=>r.id===rewId?{...r,claimed:!r.claimed}:r)}:g));
 
   // ── Clinical helpers ──
   const addCat=()=>{if(!newCatName.trim()||!newCatGoal)return;const used=clinical.map(c=>c.color);const color=CAT_COLORS.find(c=>!used.includes(c))||CAT_COLORS[clinical.length%CAT_COLORS.length];setClinical(prev=>[...prev,{id:Date.now(),name:newCatName.trim(),icon:newCatIcon,color,goal:Number(newCatGoal),logged:0,subcats:[]}]);setNewCatName("");setNewCatGoal("");setNewCatIcon("🏥");setAddingCat(false);};
@@ -356,7 +502,6 @@ const [page,setPage]=useState("time");
   const delReward=(msId,rewId)=>setMilestones(prev=>prev.map(m=>m.id===msId?{...m,rewards:m.rewards.filter(r=>r.id!==rewId)}:m));
   const claimReward=(msId,rewId)=>setMilestones(prev=>prev.map(m=>m.id===msId?{...m,rewards:m.rewards.map(r=>r.id===rewId?{...r,claimed:!r.claimed}:r)}:m));
 
-  // ── Computed ──
   // ── Wellness helpers ──
   const todayStr=()=>{const d=new Date();return d.getFullYear()+"-"+(d.getMonth()+1).toString().padStart(2,"0")+"-"+d.getDate().toString().padStart(2,"0");};
   const weekStart=()=>{const d=new Date();const day=d.getDay();const diff=day===0?-6:1-day;d.setDate(d.getDate()+diff);return d.getFullYear()+"-"+(d.getMonth()+1).toString().padStart(2,"0")+"-"+d.getDate().toString().padStart(2,"0");};
@@ -375,43 +520,64 @@ const [page,setPage]=useState("time");
   const msPct=(doneCount/milestones.length)*100;
   const totalTracked=projects.reduce((s,p)=>s+live(p),0);
   const liveProjects=projects.map(p=>({...p,totalTime:live(p)}));
-  const wl=makeWeeklyLogs(liveProjects);
+  const {logs:wl,monMs:chartMonMs}=makeWeeklyLogs(liveProjects,timeSessions,projects,chartWeekOffset);
+  const monthlyTotals=chartMode==="month"?makeMonthlyTotals(liveProjects,timeSessions,chartMonth):null;
+  // For getInsights, use weekly logs
   const {twh,avg,daily,pwt,ins,restDays}=getInsights(liveProjects,wl);
   const maxDay=Math.max(...daily.map(fh),0.1);
+  // Week label
+  const weekLabelFn=()=>{
+    if(chartWeekOffset===0)return"This week";
+    if(chartWeekOffset===-1)return"Last week";
+    const mon=new Date(chartMonMs);
+    const sun=new Date(chartMonMs+6*24*3600*1000);
+    const fmt=d=>d.toLocaleDateString("en-US",{month:"short",day:"numeric"});
+    return fmt(mon)+" – "+fmt(sun);
+  };
+  const weekLabel=weekLabelFn();
+  // Monthly totals helpers
+  const monthTotalH=monthlyTotals?Object.values(monthlyTotals).reduce((a,b)=>a+b,0)/3600000:0;
+  const monthPwt=monthlyTotals?liveProjects.map(p=>({p,total:monthlyTotals[p.id]||0})).sort((a,b)=>b.total-a.total):[];
   const WORK_WEEK_H=40;
   const workPct=Math.min(100,(twh/WORK_WEEK_H)*100);
 
   const inputStyle={background:"rgba(255,255,255,0.9)",border:"1.5px solid rgba(0,0,0,0.1)",borderRadius:10,padding:"11px 14px",color:"#1a1a2e",fontSize:15,outline:"none",flex:1};
   const btnPrimary={background:"#1a1a2e",color:"#fff",border:"none",borderRadius:11,padding:"12px 20px",cursor:"pointer",fontSize:14,fontWeight:600};
   const btnGhost={background:"rgba(0,0,0,0.06)",color:"#888",border:"none",borderRadius:11,padding:"12px 14px",cursor:"pointer",fontSize:14};
-  const btnSmall={background:"rgba(0,0,0,0.05)",border:"none",borderRadius:8,padding:"6px 12px",cursor:"pointer",fontSize:12,color:"#666",fontWeight:500}
+  const btnSmall={background:"rgba(0,0,0,0.05)",border:"none",borderRadius:8,padding:"6px 12px",cursor:"pointer",fontSize:12,color:"#666",fontWeight:500};
+
+  const completedGoals=goals.filter(g=>g.completed).length;
+  const activeGoals=goals.filter(g=>!g.completed).length;
 
   return (
     <div style={{minHeight:"100vh",maxWidth:430,margin:"0 auto",background:"#f2eef8",fontFamily:"DM Sans,-apple-system,BlinkMacSystemFont,sans-serif",color:"#1a1a2e",position:"relative",overflow:"hidden"}}>
 
-      {/* Orb background */}
       <div style={{position:"fixed",pointerEvents:"none",zIndex:0,width:680,height:680,borderRadius:"50%",top:"50%",left:"50%",transform:"translate(-50%,-54%)",background:"radial-gradient(circle at 50% 50%, rgba(148,120,210,0.52) 0%, rgba(100,195,230,0.42) 18%, rgba(130,225,195,0.35) 30%, rgba(195,238,150,0.30) 42%, rgba(255,218,110,0.28) 54%, rgba(255,155,110,0.22) 66%, rgba(255,110,120,0.15) 78%, rgba(235,170,210,0.07) 88%, transparent 100%)",filter:"blur(26px)",animation:"slowDrift 14s ease-in-out infinite"}}/>
       <div style={{position:"fixed",pointerEvents:"none",zIndex:0,width:380,height:380,borderRadius:"50%",bottom:"-8%",right:"-8%",background:"radial-gradient(circle at 40% 40%, rgba(130,190,255,0.22) 0%, rgba(175,135,245,0.16) 40%, transparent 70%)",filter:"blur(38px)"}}/>
 
       <div style={{height:"env(safe-area-inset-top, 44px)"}}/>
 
-      {/* Scrollable content */}
       <div style={{position:"relative",zIndex:1,padding:"16px 18px 110px",overflowY:"auto",minHeight:"100vh"}}>
 
-        {/* Page title */}
         <div style={{marginBottom:20}}>
-          <div style={{display:"flex",alignItems:"baseline",gap:8}}>
-            <span style={{fontFamily:"Playfair Display,serif",fontSize:26,fontWeight:900,letterSpacing:"-0.02em"}}>Ph.Done</span>
-            <span style={{fontSize:10,color:"#ccc",letterSpacing:"0.18em",textTransform:"uppercase",fontWeight:600}}>
-              {page==="time"?"tracker":page==="clinical"?"clinical":"journey"}
-            </span>
+          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+            <div style={{display:"flex",alignItems:"baseline",gap:8}}>
+              <span style={{fontFamily:"Playfair Display,serif",fontSize:26,fontWeight:900,letterSpacing:"-0.02em"}}>Ph.Done</span>
+              <span style={{fontSize:10,color:"#ccc",letterSpacing:"0.18em",textTransform:"uppercase",fontWeight:600}}>
+                {page==="time"?"tracker":page==="clinical"?"clinical":"journey"}
+              </span>
+            </div>
+            <div style={{display:"flex",alignItems:"center",gap:5,padding:"4px 10px",borderRadius:20,background:"rgba(255,255,255,0.6)",border:"1px solid rgba(255,255,255,0.85)"}}>
+              {syncStatus==="loading"&&<><div style={{width:6,height:6,borderRadius:"50%",background:"#c9a020",animation:"pulse 1.4s ease-in-out infinite"}}/><span style={{fontSize:10,color:"#c9a020",fontWeight:600}}>syncing</span></>}
+              {syncStatus==="synced"&&<><div style={{width:6,height:6,borderRadius:"50%",background:"#2da86a"}}/><span style={{fontSize:10,color:"#2da86a",fontWeight:600}}>synced</span></>}
+              {syncStatus==="local"&&<><div style={{width:6,height:6,borderRadius:"50%",background:"#e87d2a"}}/><span style={{fontSize:10,color:"#e87d2a",fontWeight:600}}>offline</span></>}
+            </div>
           </div>
         </div>
 
-{/* --- PAGE 1: TIME --- */}
+{/* ─── PAGE 1: TIME ─── */}
         {page==="time" && (
           <div className="fadeUp">
-
 
             <div onDrop={onDrop} onDragOver={e=>e.preventDefault()}>
               {projects.map((p,idx)=>{
@@ -458,113 +624,189 @@ const [page,setPage]=useState("time");
               </button>
             )}
 
-                {/* Wellness habits */}
-                <div style={{marginTop:12}}>
-                  <div style={{fontSize:10,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.1em",fontWeight:600,marginBottom:10}}>Wellness habits</div>
-                  <div onDrop={e=>{e.preventDefault();const fromId=wellDragId.current,toId=wellDragOver.current;if(!fromId||fromId===toId)return;setWellnessItems(prev=>{const arr=[...prev];const fi=arr.findIndex(x=>x.id===fromId),ti=arr.findIndex(x=>x.id===toId);const[item]=arr.splice(fi,1);arr.splice(ti,0,item);return arr;});wellDragId.current=null;wellDragOver.current=null;}} onDragOver={e=>e.preventDefault()}>
-                    {wellnessItems.map(item=>{
-                      const doneTw=wellnessThisWeek(item.id);
-                      const pct=Math.min(100,item.targetPerWeek>0?(doneTw/item.targetPerWeek)*100:0);
-                      const todayCount=wellnessCountOnDate(item.id,todayStr());
-                      const isEditing=editingWellnessId===item.id;
-                      if(isEditing) return (
-                        <div key={item.id} style={{...gSm,padding:"12px 13px",marginBottom:7,borderRadius:12}}>
-                          <div style={{display:"flex",gap:7,marginBottom:7}}>
-                            <div style={{position:"relative"}}>
-                              <button onClick={()=>setShowWellEmoji(v=>v?false:item.id)}
-                                style={{background:"rgba(255,255,255,0.85)",border:"1.5px solid rgba(0,0,0,0.1)",borderRadius:8,width:36,height:36,fontSize:17,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
-                                {editWellEmoji}
-                              </button>
-                              {showWellEmoji===item.id&&(
-                                <div style={{position:"absolute",top:42,left:0,zIndex:200,display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:3,background:"rgba(255,255,255,0.98)",border:"1px solid rgba(0,0,0,0.1)",borderRadius:12,padding:8,boxShadow:"0 8px 28px rgba(0,0,0,0.12)"}}>
-                                  {["🏃","🧘","💪","🚴","🏊","😴","🌳","📵","🧠","💆","🤸","🚶","📓","🌬️","🎨","🥗","🎯","🏋","🧗","⛹"].map(e=>(
-                                    <button key={e} onClick={()=>{setEditWellEmoji(e);setShowWellEmoji(false);}} style={{background:"none",border:"none",fontSize:16,cursor:"pointer",padding:3,borderRadius:6}}>{e}</button>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                            <input style={{...inputStyle,fontSize:13}} value={editWellName} onChange={e=>setEditWellName(e.target.value)}/>
+            {/* ─── GOALS & REWARDS ─── */}
+            <div style={{marginTop:20}}>
+              <div style={{height:1,background:"rgba(0,0,0,0.07)",marginBottom:18}}/>
+
+              {/* Header row */}
+              <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:12}}>
+                <div style={{display:"flex",alignItems:"center",gap:8}}>
+                  <span style={{fontSize:10,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.1em",fontWeight:600}}>Goals & Rewards</span>
+                  {goals.length>0&&(
+                    <div style={{display:"flex",gap:4}}>
+                      {activeGoals>0&&<span style={{fontSize:10,background:"rgba(41,128,212,0.12)",color:"#2980d4",borderRadius:20,padding:"2px 7px",fontWeight:600}}>{activeGoals} active</span>}
+                      {completedGoals>0&&<span style={{fontSize:10,background:"rgba(45,168,106,0.12)",color:"#2da86a",borderRadius:20,padding:"2px 7px",fontWeight:600}}>{completedGoals} done</span>}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Goal list */}
+              {goals.map(goal=>{
+                const isExpanded=expandedGoal===goal.id;
+                const unclaimedRew=goal.rewards.filter(r=>!r.claimed).length;
+                return (
+                  <div key={goal.id} className="goalPop" style={{...gSm,marginBottom:8,overflow:"hidden",border:goal.completed?"1px solid rgba(45,168,106,0.25)":"1px solid rgba(255,255,255,0.85)",boxShadow:goal.completed?"0 2px 12px rgba(45,168,106,0.1)":"0 1px 8px rgba(0,0,0,0.05)"}}>
+                    {/* Main row */}
+                    <div style={{display:"flex",alignItems:"center",gap:10,padding:"13px 14px",cursor:"pointer"}} onClick={()=>setExpandedGoal(isExpanded?null:goal.id)}>
+                      {/* Check circle */}
+                      <div onClick={e=>{e.stopPropagation();toggleGoal(goal.id);}}
+                        style={{width:22,height:22,borderRadius:"50%",border:goal.completed?"2px solid #2da86a":"2px solid #ddd",background:goal.completed?"#2da86a":"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,cursor:"pointer",transition:"all 0.2s"}}>
+                        {goal.completed&&<svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                      </div>
+                      {/* Emoji */}
+                      <span style={{fontSize:20,lineHeight:1,flexShrink:0,filter:goal.completed?"grayscale(0.3)":""}}>{goal.emoji}</span>
+                      {/* Text */}
+                      <div style={{flex:1,minWidth:0}}>
+                        <div style={{fontSize:14,fontWeight:500,color:goal.completed?"#aaa":"#1a1a2e",textDecoration:goal.completed?"line-through":"none",textDecorationColor:"#ccc",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{goal.title}</div>
+                        {goal.desc&&!isExpanded&&<div style={{fontSize:11,color:"#bbb",marginTop:1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{goal.desc}</div>}
+                        {goal.rewards.length>0&&!isExpanded&&(
+                          <div style={{display:"flex",gap:3,marginTop:4,flexWrap:"wrap"}}>
+                            {goal.rewards.slice(0,3).map(r=>(
+                              <span key={r.id} style={{fontSize:10,padding:"1px 6px",borderRadius:20,background:r.claimed?"rgba(0,0,0,0.04)":goal.completed?"rgba(45,168,106,0.1)":"rgba(41,128,212,0.08)",color:r.claimed?"#ccc":goal.completed?"#2da86a":"#2980d4",textDecoration:r.claimed?"line-through":"none"}}>{r.emoji} {r.name}</span>
+                            ))}
+                            {goal.rewards.length>3&&<span style={{fontSize:10,color:"#ccc"}}>+{goal.rewards.length-3}</span>}
                           </div>
-                          <div style={{display:"flex",gap:7,alignItems:"center",marginBottom:8}}>
-                            <span style={{fontSize:11,color:"#888",flexShrink:0}}>Target:</span>
-                            <input style={{...inputStyle,fontSize:13,width:60,flex:"none"}} type="number" min="1" max="21" value={editWellTarget} onChange={e=>setEditWellTarget(e.target.value)}/>
-                            <span style={{fontSize:11,color:"#aaa",flexShrink:0}}>x/week</span>
-                            <select value={editWellCat} onChange={e=>setEditWellCat(e.target.value)}
-                              style={{...inputStyle,fontSize:12,flex:"none",width:"auto",padding:"8px 10px"}}>
-                              <option value="exercise">Exercise</option>
-                              <option value="mental">Mental health</option>
-                            </select>
-                          </div>
-                          <div style={{display:"flex",gap:7}}>
-                            <button style={{...btnPrimary,fontSize:12,padding:"8px 14px",flex:1}} onClick={()=>{
-                              setWellnessItems(prev=>prev.map(x=>x.id===item.id?{...x,name:editWellName,emoji:editWellEmoji,targetPerWeek:Math.max(1,Number(editWellTarget)||3),category:editWellCat}:x));
-                              setEditingWellnessId(null);setShowWellEmoji(false);
-                            }}>Save</button>
-                            <button style={{...btnGhost,fontSize:12,padding:"8px 12px"}} onClick={()=>{setEditingWellnessId(null);setShowWellEmoji(false);}}>Cancel</button>
-                          </div>
-                        </div>
-                      );
-                      return (
-                        <div key={item.id} draggable
-                          onDragStart={e=>{wellDragId.current=item.id;e.dataTransfer.effectAllowed="move";}}
-                          onDragOver={e=>{e.preventDefault();wellDragOver.current=item.id;}}
-                          style={{...gSm,padding:"11px 13px",marginBottom:7,display:"flex",alignItems:"center",gap:10,
-                            border:todayCount>0?"1.5px solid "+item.color:"1px solid rgba(255,255,255,0.85)",
-                            boxShadow:todayCount>0?"0 4px 16px "+item.color+"28":"0 1px 8px rgba(0,0,0,0.04)",
-                            transition:"all 0.15s",cursor:"default"}}>
-                          <div style={{display:"flex",flexDirection:"column",gap:2.5,opacity:0.2,cursor:"grab",flexShrink:0}}>
-                            {[0,1,2].map(i=><div key={i} style={{width:12,height:1.5,background:"#1a1a2e",borderRadius:1}}/>)}
-                          </div>
-                          {/* Emoji - tap to log */}
-                          <div onClick={()=>logWellness(item.id)}
-                            style={{fontSize:20,lineHeight:1,cursor:"pointer",flexShrink:0,transition:"transform 0.1s",userSelect:"none"}}>
-                            {item.emoji}
-                          </div>
-                          <div style={{flex:1,minWidth:0}}>
-                            <div style={{fontSize:13,fontWeight:500,marginBottom:4,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{item.name}</div>
-                            <div style={{height:3,background:"rgba(0,0,0,0.07)",borderRadius:2,overflow:"hidden"}}>
-                              <div style={{width:pct+"%",height:"100%",borderRadius:2,background:pct>=100?"#2da86a":item.color,transition:"width 0.4s"}}/>
-                            </div>
-                            <div style={{fontSize:10,color:pct>=100?"#2da86a":"#bbb",marginTop:2}}>{doneTw}{" / "}{item.targetPerWeek}x this week{pct>=100?" done":""}</div>
-                          </div>
-                          {/* Today count + undo */}
-                          {todayCount>0&&(
-                            <div style={{display:"flex",alignItems:"center",gap:3,background:"rgba(0,0,0,0.06)",borderRadius:20,padding:"3px 8px",flexShrink:0}}>
-                              <span style={{fontSize:12,fontWeight:700,color:item.color,minWidth:14,textAlign:"center"}}>{todayCount}</span>
-                              <button onClick={e=>{e.stopPropagation();undoWellness(item.id);}}
-                                style={{background:"none",border:"none",cursor:"pointer",color:"#aaa",fontSize:14,padding:"0 1px",lineHeight:1,display:"flex",alignItems:"center"}}>−</button>
-                            </div>
+                        )}
+                      </div>
+                      {/* Right side */}
+                      <div style={{display:"flex",alignItems:"center",gap:6,flexShrink:0}}>
+                        {unclaimedRew>0&&goal.completed&&(
+                          <span style={{fontSize:10,background:"rgba(45,168,106,0.15)",color:"#2da86a",borderRadius:20,padding:"2px 7px",fontWeight:700}}>🎁 claim</span>
+                        )}
+                        <button onClick={e=>{e.stopPropagation();delGoal(goal.id);}} style={{background:"none",border:"none",cursor:"pointer",color:"#ddd",fontSize:18,padding:"0 2px",lineHeight:1}}>x</button>
+                        <svg width="13" height="13" viewBox="0 0 14 14" fill="none" style={{transform:isExpanded?"rotate(180deg)":"rotate(0deg)",transition:"transform 0.2s",opacity:0.25}}>
+                          <path d="M3 5l4 4 4-4" stroke="#1a1a2e" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+                        </svg>
+                      </div>
+                    </div>
+
+                    {/* Expanded panel */}
+                    {isExpanded&&(
+                      <div style={{padding:"0 14px 14px",borderTop:"1px solid rgba(0,0,0,0.04)"}}>
+                        {goal.desc&&<div style={{fontSize:12,color:"#888",padding:"10px 0 6px",lineHeight:1.5}}>{goal.desc}</div>}
+
+                        {/* Rewards section */}
+                        <div style={{marginTop:goal.desc?4:10}}>
+                          <div style={{fontSize:10,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.08em",fontWeight:600,marginBottom:8}}>Rewards</div>
+                          {goal.rewards.length===0&&(
+                            <div style={{fontSize:12,color:"#ccc",fontStyle:"italic",marginBottom:8}}>No rewards yet — add something to look forward to</div>
                           )}
-                          <button onClick={e=>{e.stopPropagation();setEditingWellnessId(item.id);setEditWellName(item.name);setEditWellEmoji(item.emoji);setEditWellTarget(String(item.targetPerWeek));setEditWellCat(item.category||"exercise");}}
-                            style={{background:"none",border:"none",cursor:"pointer",color:"#ccc",fontSize:13,padding:"2px 4px",lineHeight:1,flexShrink:0}}>✏️</button>
-                          <button onClick={e=>{e.stopPropagation();setWellnessItems(prev=>prev.filter(i=>i.id!==item.id));}}
-                            style={{background:"none",border:"none",cursor:"pointer",color:"#ddd",fontSize:18,padding:"0 2px",lineHeight:1,flexShrink:0}}>x</button>
+                          {goal.rewards.map(r=>(
+                            <div key={r.id} style={{display:"flex",alignItems:"center",gap:8,marginBottom:6,background:"rgba(255,255,255,0.65)",borderRadius:10,padding:"9px 11px",border:"1px solid "+(r.claimed?"rgba(0,0,0,0.05)":goal.completed?"rgba(45,168,106,0.18)":"rgba(41,128,212,0.12)"),opacity:r.claimed?0.5:1,transition:"all 0.2s"}}>
+                              <span style={{fontSize:20,lineHeight:1,filter:r.claimed?"grayscale(1)":""}}>{r.emoji}</span>
+                              <span style={{flex:1,fontSize:12,fontWeight:500,color:r.claimed?"#bbb":"#1a1a2e",textDecoration:r.claimed?"line-through":"none"}}>{r.name}</span>
+                              {goal.completed?(
+                                <button onClick={()=>claimGoalReward(goal.id,r.id)}
+                                  style={{background:r.claimed?"rgba(0,0,0,0.06)":"#1a1a2e",color:r.claimed?"#aaa":"#fff",border:"none",borderRadius:8,padding:"5px 10px",fontSize:10,fontWeight:600,cursor:"pointer",transition:"all 0.15s"}}>
+                                  {r.claimed?"✓ done":"claim"}
+                                </button>
+                              ):(
+                                <span style={{fontSize:10,color:"#ccc",fontStyle:"italic"}}>locked</span>
+                              )}
+                              <button onClick={()=>delGoalReward(goal.id,r.id)} style={{background:"none",border:"none",cursor:"pointer",color:"#ddd",fontSize:15,padding:"0 2px",lineHeight:1}}>x</button>
+                            </div>
+                          ))}
+
+                          {/* Add reward inline */}
+                          {addingGoalRew===goal.id?(
+                            <div style={{marginTop:6}}>
+                              <div style={{display:"flex",gap:6,marginBottom:6}}>
+                                <div style={{position:"relative",flexShrink:0}}>
+                                  <button onClick={()=>setShowGoalRewEmoji(v=>!v)}
+                                    style={{background:"rgba(255,255,255,0.9)",border:"1.5px solid rgba(0,0,0,0.1)",borderRadius:9,width:38,height:38,fontSize:18,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                                    {newGoalRewEmoji}
+                                  </button>
+                                  {showGoalRewEmoji&&(
+                                    <div style={{position:"absolute",bottom:44,left:0,zIndex:200,display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:4,background:"rgba(255,255,255,0.98)",border:"1px solid rgba(0,0,0,0.1)",borderRadius:14,padding:10,boxShadow:"0 -8px 28px rgba(0,0,0,0.12)"}}>
+                                      {REW_EMOJIS.map(e=><button key={e} onClick={()=>{setNewGoalRewEmoji(e);setShowGoalRewEmoji(false);}} style={{background:"none",border:"none",fontSize:17,cursor:"pointer",padding:5,borderRadius:8}}>{e}</button>)}
+                                    </div>
+                                  )}
+                                </div>
+                                <input style={{...inputStyle,fontSize:13,height:38,padding:"0 11px"}} placeholder="reward name..." value={newGoalRewName} onChange={e=>setNewGoalRewName(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")addGoalReward(goal.id);}} autoFocus/>
+                              </div>
+                              <div style={{display:"flex",gap:6}}>
+                                <button style={{...btnPrimary,fontSize:12,padding:"8px 14px",flex:1}} onClick={()=>addGoalReward(goal.id)}>Add Reward</button>
+                                <button style={{...btnGhost,fontSize:12,padding:"8px 11px"}} onClick={()=>{setAddingGoalRew(null);setNewGoalRewName("");setShowGoalRewEmoji(false);}}>Cancel</button>
+                              </div>
+                            </div>
+                          ):(
+                            <button onClick={()=>{setAddingGoalRew(goal.id);setNewGoalRewName("");setNewGoalRewEmoji("🎁");}}
+                              style={{background:"rgba(255,255,255,0.5)",border:"1.5px dashed rgba(0,0,0,0.1)",borderRadius:9,padding:"7px 12px",width:"100%",cursor:"pointer",color:"#bbb",fontSize:12,fontWeight:500,display:"flex",alignItems:"center",gap:6,marginTop:4}}>
+                              <span style={{fontSize:14}}>+</span> Add reward
+                            </button>
+                          )}
                         </div>
-                      );
-                    })}
+                      </div>
+                    )}
                   </div>
-                  {addingWellness?(
-                    <div style={{...gSm,padding:13,marginBottom:8}}>
+                );
+              })}
+
+              {/* Add goal form */}
+              {addingGoal?(
+                <div style={{...gSm,padding:15,marginBottom:8}}>
+                  <div style={{display:"flex",gap:8,marginBottom:8}}>
+                    {/* Emoji picker */}
+                    <div style={{position:"relative",flexShrink:0}}>
+                      <button onClick={()=>setShowGoalEmoji(v=>!v)}
+                        style={{background:"rgba(255,255,255,0.9)",border:"1.5px solid rgba(0,0,0,0.1)",borderRadius:10,width:44,height:44,fontSize:20,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                        {newGoalEmoji}
+                      </button>
+                      {showGoalEmoji&&(
+                        <div style={{position:"absolute",top:50,left:0,zIndex:200,display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:4,background:"rgba(255,255,255,0.98)",border:"1px solid rgba(0,0,0,0.1)",borderRadius:14,padding:10,boxShadow:"0 8px 28px rgba(0,0,0,0.13)"}}>
+                          {GOAL_EMOJIS.map(e=><button key={e} onClick={()=>{setNewGoalEmoji(e);setShowGoalEmoji(false);}} style={{background:"none",border:"none",fontSize:18,cursor:"pointer",padding:5,borderRadius:8}}>{e}</button>)}
+                        </div>
+                      )}
+                    </div>
+                    <input style={{...inputStyle,fontSize:14}} placeholder="Goal title..." value={newGoalTitle} onChange={e=>setNewGoalTitle(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")addGoal();if(e.key==="Escape"){setAddingGoal(false);setShowGoalEmoji(false);}}} autoFocus/>
+                  </div>
+                  <input style={{...inputStyle,fontSize:13,marginBottom:10,display:"block",width:"100%"}} placeholder="Description (optional)..." value={newGoalDesc} onChange={e=>setNewGoalDesc(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")addGoal();}}/>
+                  <div style={{display:"flex",gap:8}}>
+                    <button style={{...btnPrimary,flex:1}} onClick={addGoal}>Add Goal</button>
+                    <button style={btnGhost} onClick={()=>{setAddingGoal(false);setShowGoalEmoji(false);setNewGoalTitle("");setNewGoalDesc("");}}>Cancel</button>
+                  </div>
+                </div>
+              ):(
+                <button onClick={()=>setAddingGoal(true)}
+                  style={{background:"rgba(255,255,255,0.5)",border:"1.5px dashed rgba(0,0,0,0.12)",borderRadius:13,padding:"13px 16px",width:"100%",cursor:"pointer",color:"#bbb",fontSize:14,fontWeight:500,display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
+                  <span style={{fontSize:18}}>+</span> New goal
+                </button>
+              )}
+            </div>
+
+            {/* Wellness habits */}
+            <div style={{marginTop:12}}>
+              <div style={{height:1,background:"rgba(0,0,0,0.07)",marginBottom:18}}/>
+              <div style={{fontSize:10,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.1em",fontWeight:600,marginBottom:10}}>Wellness habits</div>
+              <div onDrop={e=>{e.preventDefault();const fromId=wellDragId.current,toId=wellDragOver.current;if(!fromId||fromId===toId)return;setWellnessItems(prev=>{const arr=[...prev];const fi=arr.findIndex(x=>x.id===fromId),ti=arr.findIndex(x=>x.id===toId);const[item]=arr.splice(fi,1);arr.splice(ti,0,item);return arr;});wellDragId.current=null;wellDragOver.current=null;}} onDragOver={e=>e.preventDefault()}>
+                {wellnessItems.map(item=>{
+                  const doneTw=wellnessThisWeek(item.id);
+                  const pct=Math.min(100,item.targetPerWeek>0?(doneTw/item.targetPerWeek)*100:0);
+                  const todayCount=wellnessCountOnDate(item.id,todayStr());
+                  const isEditing=editingWellnessId===item.id;
+                  if(isEditing) return (
+                    <div key={item.id} style={{...gSm,padding:"12px 13px",marginBottom:7,borderRadius:12}}>
                       <div style={{display:"flex",gap:7,marginBottom:7}}>
                         <div style={{position:"relative"}}>
-                          <button onClick={()=>setShowWellEmoji(v=>v?false:"new")}
-                            style={{background:"rgba(255,255,255,0.85)",border:"1.5px solid rgba(0,0,0,0.1)",borderRadius:10,width:40,height:40,fontSize:18,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
-                            {newWellEmoji}
+                          <button onClick={()=>setShowWellEmoji(v=>v?false:item.id)}
+                            style={{background:"rgba(255,255,255,0.85)",border:"1.5px solid rgba(0,0,0,0.1)",borderRadius:8,width:36,height:36,fontSize:17,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                            {editWellEmoji}
                           </button>
-                          {showWellEmoji==="new"&&(
-                            <div style={{position:"absolute",top:48,left:0,zIndex:200,display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:4,background:"rgba(255,255,255,0.98)",border:"1px solid rgba(0,0,0,0.1)",borderRadius:14,padding:10,boxShadow:"0 8px 28px rgba(0,0,0,0.12)"}}>
+                          {showWellEmoji===item.id&&(
+                            <div style={{position:"absolute",top:42,left:0,zIndex:200,display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:3,background:"rgba(255,255,255,0.98)",border:"1px solid rgba(0,0,0,0.1)",borderRadius:12,padding:8,boxShadow:"0 8px 28px rgba(0,0,0,0.12)"}}>
                               {["🏃","🧘","💪","🚴","🏊","😴","🌳","📵","🧠","💆","🤸","🚶","📓","🌬️","🎨","🥗","🎯","🏋","🧗","⛹"].map(e=>(
-                                <button key={e} onClick={()=>{setNewWellEmoji(e);setShowWellEmoji(false);}} style={{background:"none",border:"none",fontSize:17,cursor:"pointer",padding:4,borderRadius:8}}>{e}</button>
+                                <button key={e} onClick={()=>{setEditWellEmoji(e);setShowWellEmoji(false);}} style={{background:"none",border:"none",fontSize:16,cursor:"pointer",padding:3,borderRadius:6}}>{e}</button>
                               ))}
                             </div>
                           )}
                         </div>
-                        <input style={{...inputStyle,fontSize:13}} placeholder="Habit name..." value={newWellName} onChange={e=>setNewWellName(e.target.value)} autoFocus/>
+                        <input style={{...inputStyle,fontSize:13}} value={editWellName} onChange={e=>setEditWellName(e.target.value)}/>
                       </div>
-                      <div style={{display:"flex",gap:7,alignItems:"center",marginBottom:7}}>
-                        <span style={{fontSize:12,color:"#888",flexShrink:0}}>Target:</span>
-                        <input style={{...inputStyle,fontSize:13,width:64,flex:"none"}} type="number" placeholder="3" min="1" max="21" value={newWellTarget} onChange={e=>setNewWellTarget(e.target.value)}/>
-                        <span style={{fontSize:12,color:"#aaa",flexShrink:0}}>x / week</span>
+                      <div style={{display:"flex",gap:7,alignItems:"center",marginBottom:8}}>
+                        <span style={{fontSize:11,color:"#888",flexShrink:0}}>Target:</span>
+                        <input style={{...inputStyle,fontSize:13,width:60,flex:"none"}} type="number" min="1" max="21" value={editWellTarget} onChange={e=>setEditWellTarget(e.target.value)}/>
+                        <span style={{fontSize:11,color:"#aaa",flexShrink:0}}>x/week</span>
                         <select value={editWellCat} onChange={e=>setEditWellCat(e.target.value)}
                           style={{...inputStyle,fontSize:12,flex:"none",width:"auto",padding:"8px 10px"}}>
                           <option value="exercise">Exercise</option>
@@ -572,31 +814,126 @@ const [page,setPage]=useState("time");
                         </select>
                       </div>
                       <div style={{display:"flex",gap:7}}>
-                        <button style={{...btnPrimary,fontSize:13,padding:"9px 16px"}} onClick={()=>{
-                          if(!newWellName.trim())return;
-                          const used=wellnessItems.map(i=>i.color);
-                          const color=wellnessWELL_COLORS.find(c=>!used.includes(c))||wellnessWELL_COLORS[wellnessItems.length%wellnessWELL_COLORS.length];
-                          setWellnessItems(prev=>[...prev,{id:Date.now(),name:newWellName.trim(),emoji:newWellEmoji,color,targetPerWeek:Math.max(1,Number(newWellTarget)||3),category:editWellCat}]);
-                          setNewWellName("");setNewWellEmoji("🏃");setNewWellTarget("3");setAddingWellness(false);setEditWellCat("exercise");
-                        }}>Add</button>
-                        <button style={btnGhost} onClick={()=>{setAddingWellness(false);setShowWellEmoji(false);}}>Cancel</button>
+                        <button style={{...btnPrimary,fontSize:12,padding:"8px 14px",flex:1}} onClick={()=>{
+                          setWellnessItems(prev=>prev.map(x=>x.id===item.id?{...x,name:editWellName,emoji:editWellEmoji,targetPerWeek:Math.max(1,Number(editWellTarget)||3),category:editWellCat}:x));
+                          setEditingWellnessId(null);setShowWellEmoji(false);
+                        }}>Save</button>
+                        <button style={{...btnGhost,fontSize:12,padding:"8px 12px"}} onClick={()=>{setEditingWellnessId(null);setShowWellEmoji(false);}}>Cancel</button>
                       </div>
                     </div>
-                  ):(
-                    <button onClick={()=>setAddingWellness(true)}
-                      style={{background:"rgba(255,255,255,0.5)",border:"1.5px dashed rgba(0,0,0,0.12)",borderRadius:12,padding:"10px 14px",width:"100%",cursor:"pointer",color:"#bbb",fontSize:13,fontWeight:500,display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
-                      <span style={{fontSize:15}}>+</span> Add habit
-                    </button>
-                  )}
+                  );
+                  return (
+                    <div key={item.id} draggable
+                      onDragStart={e=>{wellDragId.current=item.id;e.dataTransfer.effectAllowed="move";}}
+                      onDragOver={e=>{e.preventDefault();wellDragOver.current=item.id;}}
+                      style={{...gSm,padding:"11px 13px",marginBottom:7,display:"flex",alignItems:"center",gap:10,
+                        border:todayCount>0?"1.5px solid "+item.color:"1px solid rgba(255,255,255,0.85)",
+                        boxShadow:todayCount>0?"0 4px 16px "+item.color+"28":"0 1px 8px rgba(0,0,0,0.04)",
+                        transition:"all 0.15s",cursor:"default"}}>
+                      <div style={{display:"flex",flexDirection:"column",gap:2.5,opacity:0.2,cursor:"grab",flexShrink:0}}>
+                        {[0,1,2].map(i=><div key={i} style={{width:12,height:1.5,background:"#1a1a2e",borderRadius:1}}/>)}
+                      </div>
+                      <div onClick={()=>logWellness(item.id)}
+                        style={{fontSize:20,lineHeight:1,cursor:"pointer",flexShrink:0,transition:"transform 0.1s",userSelect:"none"}}>
+                        {item.emoji}
+                      </div>
+                      <div style={{flex:1,minWidth:0}}>
+                        <div style={{fontSize:13,fontWeight:500,marginBottom:4,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{item.name}</div>
+                        <div style={{height:3,background:"rgba(0,0,0,0.07)",borderRadius:2,overflow:"hidden"}}>
+                          <div style={{width:pct+"%",height:"100%",borderRadius:2,background:pct>=100?"#2da86a":item.color,transition:"width 0.4s"}}/>
+                        </div>
+                        <div style={{fontSize:10,color:pct>=100?"#2da86a":"#bbb",marginTop:2}}>{doneTw}{" / "}{item.targetPerWeek}x this week{pct>=100?" done":""}</div>
+                      </div>
+                      {todayCount>0&&(
+                        <div style={{display:"flex",alignItems:"center",gap:3,background:"rgba(0,0,0,0.06)",borderRadius:20,padding:"3px 8px",flexShrink:0}}>
+                          <span style={{fontSize:12,fontWeight:700,color:item.color,minWidth:14,textAlign:"center"}}>{todayCount}</span>
+                          <button onClick={e=>{e.stopPropagation();undoWellness(item.id);}}
+                            style={{background:"none",border:"none",cursor:"pointer",color:"#aaa",fontSize:14,padding:"0 1px",lineHeight:1,display:"flex",alignItems:"center"}}>−</button>
+                        </div>
+                      )}
+                      <button onClick={e=>{e.stopPropagation();setEditingWellnessId(item.id);setEditWellName(item.name);setEditWellEmoji(item.emoji);setEditWellTarget(String(item.targetPerWeek));setEditWellCat(item.category||"exercise");}}
+                        style={{background:"none",border:"none",cursor:"pointer",color:"#ccc",fontSize:13,padding:"2px 4px",lineHeight:1,flexShrink:0}}>✏️</button>
+                      <button onClick={e=>{e.stopPropagation();setWellnessItems(prev=>prev.filter(i=>i.id!==item.id));}}
+                        style={{background:"none",border:"none",cursor:"pointer",color:"#ddd",fontSize:18,padding:"0 2px",lineHeight:1,flexShrink:0}}>x</button>
+                    </div>
+                  );
+                })}
+              </div>
+              {addingWellness?(
+                <div style={{...gSm,padding:13,marginBottom:8}}>
+                  <div style={{display:"flex",gap:7,marginBottom:7}}>
+                    <div style={{position:"relative"}}>
+                      <button onClick={()=>setShowWellEmoji(v=>v?false:"new")}
+                        style={{background:"rgba(255,255,255,0.85)",border:"1.5px solid rgba(0,0,0,0.1)",borderRadius:10,width:40,height:40,fontSize:18,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                        {newWellEmoji}
+                      </button>
+                      {showWellEmoji==="new"&&(
+                        <div style={{position:"absolute",top:48,left:0,zIndex:200,display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:4,background:"rgba(255,255,255,0.98)",border:"1px solid rgba(0,0,0,0.1)",borderRadius:14,padding:10,boxShadow:"0 8px 28px rgba(0,0,0,0.12)"}}>
+                          {["🏃","🧘","💪","🚴","🏊","😴","🌳","📵","🧠","💆","🤸","🚶","📓","🌬️","🎨","🥗","🎯","🏋","🧗","⛹"].map(e=>(
+                            <button key={e} onClick={()=>{setNewWellEmoji(e);setShowWellEmoji(false);}} style={{background:"none",border:"none",fontSize:17,cursor:"pointer",padding:4,borderRadius:8}}>{e}</button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <input style={{...inputStyle,fontSize:13}} placeholder="Habit name..." value={newWellName} onChange={e=>setNewWellName(e.target.value)} autoFocus/>
+                  </div>
+                  <div style={{display:"flex",gap:7,alignItems:"center",marginBottom:7}}>
+                    <span style={{fontSize:12,color:"#888",flexShrink:0}}>Target:</span>
+                    <input style={{...inputStyle,fontSize:13,width:64,flex:"none"}} type="number" placeholder="3" min="1" max="21" value={newWellTarget} onChange={e=>setNewWellTarget(e.target.value)}/>
+                    <span style={{fontSize:12,color:"#aaa",flexShrink:0}}>x / week</span>
+                    <select value={editWellCat} onChange={e=>setEditWellCat(e.target.value)}
+                      style={{...inputStyle,fontSize:12,flex:"none",width:"auto",padding:"8px 10px"}}>
+                      <option value="exercise">Exercise</option>
+                      <option value="mental">Mental health</option>
+                    </select>
+                  </div>
+                  <div style={{display:"flex",gap:7}}>
+                    <button style={{...btnPrimary,fontSize:13,padding:"9px 16px"}} onClick={()=>{
+                      if(!newWellName.trim())return;
+                      const used=wellnessItems.map(i=>i.color);
+                      const color=wellnessWELL_COLORS.find(c=>!used.includes(c))||wellnessWELL_COLORS[wellnessItems.length%wellnessWELL_COLORS.length];
+                      setWellnessItems(prev=>[...prev,{id:Date.now(),name:newWellName.trim(),emoji:newWellEmoji,color,targetPerWeek:Math.max(1,Number(newWellTarget)||3),category:editWellCat}]);
+                      setNewWellName("");setNewWellEmoji("🏃");setNewWellTarget("3");setAddingWellness(false);setEditWellCat("exercise");
+                    }}>Add</button>
+                    <button style={btnGhost} onClick={()=>{setAddingWellness(false);setShowWellEmoji(false);}}>Cancel</button>
+                  </div>
                 </div>
+              ):(
+                <button onClick={()=>setAddingWellness(true)}
+                  style={{background:"rgba(255,255,255,0.5)",border:"1.5px dashed rgba(0,0,0,0.12)",borderRadius:12,padding:"10px 14px",width:"100%",cursor:"pointer",color:"#bbb",fontSize:13,fontWeight:500,display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
+                  <span style={{fontSize:15}}>+</span> Add habit
+                </button>
+              )}
+            </div>
 
             {projects.length>0&&(
               <div>
                 <div style={{height:1,background:"rgba(0,0,0,0.07)",margin:"22px 0 18px"}}/>
                 <div style={{...g,padding:"20px",marginBottom:14}}>
+                  {/* Mode toggle + navigation */}
+                  <div style={{display:"flex",alignItems:"center",gap:6,marginBottom:14}}>
+                    <button onClick={()=>{setChartMode("week");setChartWeekOffset(0);}} style={{fontSize:11,fontWeight:chartMode==="week"?700:400,padding:"5px 12px",borderRadius:20,border:"none",cursor:"pointer",background:chartMode==="week"?"#1a1a2e":"rgba(0,0,0,0.06)",color:chartMode==="week"?"#fff":"#888"}}>Week</button>
+                    <button onClick={()=>setChartMode("month")} style={{fontSize:11,fontWeight:chartMode==="month"?700:400,padding:"5px 12px",borderRadius:20,border:"none",cursor:"pointer",background:chartMode==="month"?"#1a1a2e":"rgba(0,0,0,0.06)",color:chartMode==="month"?"#fff":"#888"}}>Month</button>
+                    <div style={{marginLeft:"auto",display:"flex",alignItems:"center",gap:4}}>
+                      {chartMode==="week"?(
+                        <>
+                          <button onClick={()=>setChartWeekOffset(o=>o-1)} style={{...btnSmall,padding:"4px 10px",fontSize:13}}>‹</button>
+                          <span style={{fontSize:11,fontWeight:600,color:"#1a1a2e",minWidth:80,textAlign:"center"}}>{weekLabel}</span>
+                          <button onClick={()=>setChartWeekOffset(o=>Math.min(0,o+1))} disabled={chartWeekOffset===0} style={{...btnSmall,padding:"4px 10px",fontSize:13,opacity:chartWeekOffset===0?0.3:1}}>›</button>
+                        </>
+                      ):(
+                        <>
+                          <button onClick={()=>{const[y,m]=chartMonth.split("-").map(Number);const d=new Date(y,m-2,1);setChartMonth(d.getFullYear()+"-"+(d.getMonth()+1).toString().padStart(2,"0"));}} style={{...btnSmall,padding:"4px 10px",fontSize:13}}>‹</button>
+                          <span style={{fontSize:11,fontWeight:600,color:"#1a1a2e",minWidth:80,textAlign:"center"}}>{new Date(chartMonth+"-15").toLocaleDateString("en-US",{month:"short",year:"numeric"})}</span>
+                          <button onClick={()=>{const[y,m]=chartMonth.split("-").map(Number);const d=new Date(y,m,1);const now=new Date();if(d<=now){setChartMonth(d.getFullYear()+"-"+(d.getMonth()+1).toString().padStart(2,"0"));}}} style={{...btnSmall,padding:"4px 10px",fontSize:13,opacity:(()=>{const[y,m]=chartMonth.split("-").map(Number);const now=new Date();return(y<now.getFullYear()||(y===now.getFullYear()&&m<now.getMonth()+1))?1:0.3;})()}}>›</button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                  {chartMode==="week"?(
+                  <>
                   <div style={{display:"flex",alignItems:"flex-end",gap:10,marginBottom:16}}>
                     <div>
-                      <div style={{fontSize:10,color:"#bbb",letterSpacing:"0.12em",textTransform:"uppercase",fontWeight:600,marginBottom:2}}>This week</div>
                       <div style={{display:"flex",alignItems:"baseline",gap:5}}>
                         <span style={{fontFamily:"Playfair Display,serif",fontSize:42,fontWeight:900,letterSpacing:"-0.03em",lineHeight:1}}>{twh.toFixed(1)}</span>
                         <span style={{fontSize:14,color:"#bbb"}}>hrs</span>
@@ -617,7 +954,9 @@ const [page,setPage]=useState("time");
                   </div>
                   <div style={{display:"flex",gap:3,alignItems:"flex-end",height:68,marginBottom:8}}>
                     {DAYS.map((day,di)=>{
-                      const dt=daily[di],h=fh(dt),colH=maxDay>0?(h/maxDay)*54:0,isToday=di===3;
+                      const dt=daily[di],h=fh(dt),colH=maxDay>0?(h/maxDay)*54:0;
+                      const todayDowIdx=(()=>{const d=new Date().getDay();return d===0?6:d-1;})();
+                      const isToday=chartWeekOffset===0&&di===todayDowIdx;
                       return (
                         <div key={day} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:3,flex:1}}>
                           <div style={{fontSize:8,color:dt===0?"#e0e0e0":"#aaa",fontWeight:500,minHeight:11}}>{dt>0?h.toFixed(1)+"h":""}</div>
@@ -634,11 +973,49 @@ const [page,setPage]=useState("time");
                   <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:4}}>
                     {projects.map(p=><div key={p.id} style={{display:"flex",alignItems:"center",gap:4}}><div style={{width:7,height:7,borderRadius:2,background:p.color,opacity:0.8}}/><span style={{fontSize:10,color:"#aaa"}}>{p.name}</span></div>)}
                   </div>
+                  </>
+                  ):(
+                  <div>
+                    <div style={{display:"flex",alignItems:"baseline",gap:5,marginBottom:14}}>
+                      <span style={{fontFamily:"Playfair Display,serif",fontSize:42,fontWeight:900,letterSpacing:"-0.03em",lineHeight:1}}>{monthTotalH.toFixed(1)}</span>
+                      <span style={{fontSize:14,color:"#bbb"}}>hrs this month</span>
+                    </div>
+                    {monthPwt.filter(({total})=>total>0).length===0
+                      ?<div style={{fontSize:13,color:"#ccc",fontStyle:"italic",paddingBottom:8}}>No sessions logged this month</div>
+                      :monthPwt.map(({p,total})=>{
+                        const h=fh(total),pct=monthTotalH>0?h/monthTotalH*100:0;
+                        return(
+                          <div key={p.id} style={{marginBottom:10}}>
+                            <div style={{display:"flex",justifyContent:"space-between",marginBottom:3}}>
+                              <div style={{display:"flex",alignItems:"center",gap:6}}>
+                                <div style={{width:7,height:7,borderRadius:2,background:p.color,opacity:0.85}}/>
+                                <span style={{fontSize:12,color:"#555",fontWeight:500}}>{p.name}</span>
+                              </div>
+                              <div style={{display:"flex",gap:6,alignItems:"baseline"}}>
+                                <span style={{fontSize:12,fontWeight:700,color:"#1a1a2e"}}>{h.toFixed(1)}h</span>
+                                <span style={{fontSize:10,color:"#bbb"}}>{Math.round(pct)}%</span>
+                              </div>
+                            </div>
+                            <div style={{height:6,background:"rgba(0,0,0,0.06)",borderRadius:3,overflow:"hidden"}}>
+                              <div style={{width:pct+"%",height:"100%",background:p.color,opacity:0.8,borderRadius:3,transition:"width 0.4s"}}/>
+                            </div>
+                          </div>
+                        );
+                      })
+                    }
+                    <div style={{display:"flex",gap:8,marginTop:4,flexWrap:"wrap"}}>
+                      {projects.map(p=><div key={p.id} style={{display:"flex",alignItems:"center",gap:4}}><div style={{width:7,height:7,borderRadius:2,background:p.color,opacity:0.8}}/><span style={{fontSize:10,color:"#aaa"}}>{p.name}</span></div>)}
+                    </div>
+                  </div>
+                  )}
                 </div>
 
+                {chartMode==="week"&&(
                 <div style={{...gSm,padding:"14px 16px",marginBottom:12}}>
-                  <div style={{fontSize:10,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.1em",fontWeight:600,marginBottom:11}}>Hours per project</div>
-                  {pwt.map(({p,total})=>{const h=fh(total),pct=twh>0?h/twh*100:0;return(
+                  <div style={{fontSize:10,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.1em",fontWeight:600,marginBottom:11}}>Hours per project — {weekLabel}</div>
+                  {pwt.filter(({total})=>total>0).length===0
+                    ?<div style={{fontSize:12,color:"#ccc",fontStyle:"italic"}}>No sessions this week</div>
+                    :pwt.map(({p,total})=>{const h=fh(total),pct=twh>0?h/twh*100:0;return(
                     <div key={p.id} style={{display:"flex",alignItems:"center",gap:9,marginBottom:9}}>
                       <div style={{width:7,height:7,borderRadius:2,background:p.color,opacity:0.8,flexShrink:0}}/>
                       <span style={{fontSize:13,color:"#555",flex:1,minWidth:0,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{p.name}</span>
@@ -648,8 +1025,8 @@ const [page,setPage]=useState("time");
                     </div>
                   );})}
                 </div>
+                )}
 
-                {/* Wellness - past 7 days */}
                 {(()=>{
                   const exItems=wellnessItems.filter(item=>item.category==="exercise"||["🏃","💪","🚴","🏊","🤸","🧗","🏋","🚶"].includes(item.emoji));
                   const mhItems=wellnessItems.filter(item=>item.category==="mental"||["🧘","📓","🌬️","💆","🧠","📵"].includes(item.emoji));
@@ -701,9 +1078,6 @@ const [page,setPage]=useState("time");
                   );
                 })()}
 
-
-
-                {/* Reality */}
                 <div style={{...gSm,padding:"14px 16px",marginTop:8}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
                     <div style={{fontSize:10,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.1em",fontWeight:600}}>Reality - 40h work week</div>
@@ -728,7 +1102,7 @@ const [page,setPage]=useState("time");
                     }
                   </div>
                 </div>
-                {/* Summary stats */}
+
                 <div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap"}}>
                   {[
                     ["All Time",fh(totalTracked).toFixed(1)+"h",null],
@@ -741,7 +1115,6 @@ const [page,setPage]=useState("time");
                       <div style={{fontSize:17,fontWeight:700,color:c||"#1a1a2e"}}>{v}</div>
                     </div>
                   ))}
-                {/* Monthly exercise calendar */}
                 {(()=>{
                   const exItems=wellnessItems.filter(item=>item.category==="exercise"||["🏃","💪","🚴","🏊","🤸","🧗","🏋","🚶"].includes(item.emoji));
                   if(!exItems.length)return null;
@@ -773,65 +1146,7 @@ const [page,setPage]=useState("time");
                           const dayNum=parseInt(dateStr.split("-")[2]);
                           const alpha=count===0?0:count===1?0.35:count===2?0.6:count>=3?0.85:0;
                           return (
-                            <div key={dateStr} style={{aspectRatio:"1",borderRadius:4,background:count>0?"rgba(45,168,106,"+alpha+")":"rgba(0,0,0,0.04)",border:isToday?"2px solid #2da86a":"2px solid transparent",opacity:isFuture?0.3:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center"}}
-                              title={dateStr+": "+count+" session"+(count!==1?"s":"")}>
-                              <span style={{fontSize:9,color:count>0?(alpha>0.5?"#fff":"#2da86a"):"#bbb",fontWeight:isToday?700:400,lineHeight:1}}>{dayNum}</span>
-                              {count>0&&<div style={{display:"flex",gap:1,marginTop:1}}>
-                                {sessions.slice(0,3).map((item,i)=><div key={i} style={{width:3,height:3,borderRadius:"50%",background:item.color}}/>)}
-                              </div>}
-                            </div>
-                          );
-                        })}
-                      </div>
-                      <div style={{display:"flex",gap:5,marginTop:8,flexWrap:"wrap"}}>
-                        {exItems.map(item=>{
-                          const count=wellnessCountForMonth(item.id,wellHistMonth);
-                          return count>0?(
-                            <div key={item.id} style={{display:"flex",alignItems:"center",gap:4,padding:"3px 8px",background:"rgba(255,255,255,0.6)",borderRadius:7,border:"1px solid rgba(0,0,0,0.05)"}}>
-                              <span style={{fontSize:11}}>{item.emoji}</span>
-                              <span style={{fontSize:10,color:"#555"}}>{item.name}</span>
-                              <span style={{fontSize:11,fontWeight:700,color:item.color}}>{count}x</span>
-                            </div>
-                          ):null;
-                        })}
-                      </div>
-                    </div>
-                  );
-                })()}
-                {/* Monthly exercise calendar */}
-                {(()=>{
-                  const exItems=wellnessItems.filter(item=>item.isExercise||["🏃","💪","🚴","🏊","🤸","🧗","🏋","🚶"].includes(item.emoji));
-                  if(!exItems.length)return null;
-                  const today=todayStr();
-                  const days=getMonthDays(wellHistMonth);
-                  const dayOffset=(new Date(wellHistMonth+"-01T12:00:00").getDay()+6)%7;
-                  return (
-                    <div style={{...gSm,padding:"14px 16px",marginTop:10}}>
-                      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
-                        <div style={{fontSize:10,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.1em",fontWeight:600}}>Exercise monthly</div>
-                        <div style={{display:"flex",alignItems:"center",gap:5}}>
-                          <button onClick={()=>{const[y,m]=wellHistMonth.split("-").map(Number);const d=new Date(y,m-2,1);setWellHistMonth(d.getFullYear()+"-"+(d.getMonth()+1).toString().padStart(2,"0"));}}
-                            style={{...btnSmall,padding:"3px 8px",fontSize:11}}>{"<"}</button>
-                          <span style={{fontSize:11,fontWeight:600,color:"#1a1a2e",minWidth:80,textAlign:"center"}}>{new Date(wellHistMonth+"-01T12:00:00").toLocaleDateString("en-US",{month:"short",year:"numeric"})}</span>
-                          <button onClick={()=>{const[y,m]=wellHistMonth.split("-").map(Number);const d=new Date(y,m,1);setWellHistMonth(d.getFullYear()+"-"+(d.getMonth()+1).toString().padStart(2,"0"));}}
-                            style={{...btnSmall,padding:"3px 8px",fontSize:11}}>{">"}</button>
-                        </div>
-                      </div>
-                      <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:3,marginBottom:4}}>
-                        {["M","T","W","T","F","S","S"].map((d,i)=><div key={i} style={{textAlign:"center",fontSize:9,color:"#ccc",fontWeight:600}}>{d}</div>)}
-                      </div>
-                      <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:3}}>
-                        {Array.from({length:dayOffset}).map((_,i)=><div key={"e"+i}/>)}
-                        {days.map(dateStr=>{
-                          const sessions=exItems.filter(item=>wellnessOnDate(item.id,dateStr));
-                          const count=sessions.length;
-                          const isFuture=dateStr>today;
-                          const isToday=dateStr===today;
-                          const dayNum=parseInt(dateStr.split("-")[2]);
-                          const alpha=count===0?0:count===1?0.35:count===2?0.65:0.9;
-                          return (
-                            <div key={dateStr} style={{aspectRatio:"1",borderRadius:4,background:count>0?"rgba(45,168,106,"+alpha+")":"rgba(0,0,0,0.04)",border:isToday?"2px solid #2da86a":"2px solid transparent",opacity:isFuture?0.3:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center"}}
-                              title={dateStr+": "+count+" session"+(count!==1?"s":"")}>
+                            <div key={dateStr} style={{aspectRatio:"1",borderRadius:4,background:count>0?"rgba(45,168,106,"+alpha+")":"rgba(0,0,0,0.04)",border:isToday?"2px solid #2da86a":"2px solid transparent",opacity:isFuture?0.3:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center"}}>
                               <span style={{fontSize:9,color:count>0?(alpha>0.5?"#fff":"#2da86a"):"#bbb",fontWeight:isToday?700:400,lineHeight:1}}>{dayNum}</span>
                               {count>0&&<div style={{display:"flex",gap:1,marginTop:1}}>
                                 {sessions.slice(0,3).map((item,i)=><div key={i} style={{width:3,height:3,borderRadius:"50%",background:item.color}}/>)}
@@ -861,7 +1176,7 @@ const [page,setPage]=useState("time");
           </div>
         )}
 
-{/* --- PAGE 2: CLINICAL --- */}
+{/* ─── PAGE 2: CLINICAL ─── */}
         {page==="clinical"&&(
           <div className="fadeUp">
             {(()=>{
@@ -945,7 +1260,7 @@ const [page,setPage]=useState("time");
           </div>
         )}
 
-{/* --- PAGE 3: MILESTONES --- */}
+{/* ─── PAGE 3: MILESTONES ─── */}
         {page==="milestones"&&(
           <div className="fadeUp">
             <div style={{...g,padding:"20px",marginBottom:16,position:"relative",overflow:"hidden"}}>
@@ -1181,7 +1496,7 @@ const [page,setPage]=useState("time");
         </div>
       </div>
 
-{/* Time edit modal */}
+      {/* Time edit modal */}
       {timeEditModal&&(
         <div onClick={()=>setTimeEditModal(null)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.22)",zIndex:300,display:"flex",alignItems:"flex-end",justifyContent:"center",padding:18}}>
           <div onClick={e=>e.stopPropagation()} style={{background:"rgba(248,249,253,0.98)",border:"1px solid rgba(255,255,255,0.9)",borderRadius:22,padding:24,width:"100%",maxWidth:420,boxShadow:"0 8px 40px rgba(0,0,0,0.14)"}}>
@@ -1218,7 +1533,7 @@ const [page,setPage]=useState("time");
               <span style={{fontSize:22}}>🌿</span>
               <div style={{fontFamily:"Playfair Display,serif",fontSize:22,fontWeight:700}}>Log Rest Hours</div>
             </div>
-            <div style={{fontSize:13,color:"#aaa",marginBottom:12,fontWeight:500}}>Intentional rest this week — sleep, mindfulness, movement, offline time</div>
+            <div style={{fontSize:13,color:"#aaa",marginBottom:12,fontWeight:500}}>Intentional rest this week</div>
             <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:16}}>
               {[0.5,1,2,4,8].map(v=>(
                 <button key={v} onClick={()=>setRestVal(String(Number(restVal||0)+v))}
@@ -1230,7 +1545,7 @@ const [page,setPage]=useState("time");
             <input type="number" value={restVal} onChange={e=>setRestVal(e.target.value)} autoFocus placeholder="0"
               onKeyDown={e=>{if(e.key==="Enter"){const v=Math.max(0,Number(restVal)||0);setRestHours(v);setRestModal(false);}}}
               style={{...inputStyle,fontSize:34,fontWeight:700,textAlign:"center",padding:"16px 20px",width:"100%",marginBottom:6}}/>
-            <div style={{fontSize:11,color:"#bbb",textAlign:"center",marginBottom:20}}>total rest hours logged this week</div>
+            <div style={{fontSize:11,color:"#bbb",textAlign:"center",marginBottom:20}}>total rest hours this week</div>
             <div style={{display:"flex",gap:8}}>
               <button style={{...btnPrimary,flex:1}} onClick={()=>{const v=Math.max(0,Number(restVal)||0);setRestHours(v);setRestModal(false);}}>Save</button>
               <button style={btnGhost} onClick={()=>setRestModal(false)}>Cancel</button>
