@@ -307,57 +307,6 @@ function App(){
   const [newGoalRewEmoji,setNewGoalRewEmoji]=useState("🎁");
   const [showGoalRewEmoji,setShowGoalRewEmoji]=useState(false);
 
-  // ── Persist to localStorage (instant, offline-safe) ──
-  useEffect(()=>{lsSet(LS.projects,projects);},[projects]);
-  useEffect(()=>{lsSet(LS.clinical,clinical);},[clinical]);
-  useEffect(()=>{lsSet(LS.milestones,milestones);},[milestones]);
-  useEffect(()=>{lsSet(LS.courses,courses);},[courses]);
-  useEffect(()=>{lsSet(LS.goals,goals);},[goals]);
-  useEffect(()=>{lsSet(LS.sessions,timeSessions);},[timeSessions]);
-  useEffect(()=>{lsSet("phdone_rest",restHours);},[restHours]);
-  useEffect(()=>{lsSet("phdone_wellness_items",wellnessItems);},[wellnessItems]);
-  useEffect(()=>{lsSet("phdone_wellness_log",wellnessLog);},[wellnessLog]);
-
-  // ── Sync to Supabase (debounced 2s so rapid changes batch together) ──
-  const syncTimer=useRef(null);
-  useEffect(()=>{
-    clearTimeout(syncTimer.current);
-    syncTimer.current=setTimeout(()=>{
-      sbSave({
-        projects,clinical,milestones,courses,goals,
-        time_sessions:timeSessions,
-        rest_hours:restHours,
-        wellness_items:wellnessItems,
-        wellness_log:wellnessLog,
-      });
-    },2000);
-    return()=>clearTimeout(syncTimer.current);
-  },[projects,clinical,milestones,courses,goals,timeSessions,restHours,wellnessItems,wellnessLog]);
-
-  // ── Load from Supabase on first mount ──
-  const [syncStatus,setSyncStatus]=useState("loading"); // "loading"|"synced"|"local"
-  useEffect(()=>{
-    sbLoad().then(data=>{
-      if(!data){setSyncStatus("local");return;}
-      if(data.projects) setProjects(data.projects.map(p=>p.active?{...p,active:false,totalTime:p.totalTime+(Date.now()-(p.startedAt||Date.now())),startedAt:null}:p));
-      if(data.clinical) setClinical(data.clinical);
-      if(data.milestones) setMilestones(data.milestones);
-      if(data.courses) setCourses(data.courses);
-      if(data.goals) setGoals(data.goals);
-      if(data.time_sessions){
-        const cutoff=Date.now()-90*24*3600*1000;
-        setTimeSessions(data.time_sessions.filter(s=>s.endedAt>cutoff));
-      }
-      if(data.rest_hours!=null) setRestHours(data.rest_hours);
-      if(data.wellness_items) setWellnessItems(data.wellness_items);
-      if(data.wellness_log) setWellnessLog(data.wellness_log);
-      setSyncStatus("synced");
-    });
-  },[]);
-
-  const [,setTick]=useState(0);
-  useEffect(()=>{const t=setInterval(()=>setTick(n=>n+1),1000);return()=>clearInterval(t);},[]);
-
   const [newProj,setNewProj]=useState("");
   const [addingProj,setAddingProj]=useState(false);
   const [colorPickFor,setColorPickFor]=useState(null);
@@ -428,6 +377,58 @@ function App(){
   const [chartWeekOffset,setChartWeekOffset]=useState(0); // 0=this week, -1=last week...
   const [chartMode,setChartMode]=useState("week"); // "week" | "month"
   const [chartMonth,setChartMonth]=useState(()=>{const d=new Date();return d.getFullYear()+"-"+(d.getMonth()+1).toString().padStart(2,"0");});
+
+
+  // ── Persist to localStorage (instant, offline-safe) ──
+  useEffect(()=>{lsSet(LS.projects,projects);},[projects]);
+  useEffect(()=>{lsSet(LS.clinical,clinical);},[clinical]);
+  useEffect(()=>{lsSet(LS.milestones,milestones);},[milestones]);
+  useEffect(()=>{lsSet(LS.courses,courses);},[courses]);
+  useEffect(()=>{lsSet(LS.goals,goals);},[goals]);
+  useEffect(()=>{lsSet(LS.sessions,timeSessions);},[timeSessions]);
+  useEffect(()=>{lsSet("phdone_rest",restHours);},[restHours]);
+  useEffect(()=>{lsSet("phdone_wellness_items",wellnessItems);},[wellnessItems]);
+  useEffect(()=>{lsSet("phdone_wellness_log",wellnessLog);},[wellnessLog]);
+
+  // ── Sync to Supabase (debounced 2s so rapid changes batch together) ──
+  const syncTimer=useRef(null);
+  useEffect(()=>{
+    clearTimeout(syncTimer.current);
+    syncTimer.current=setTimeout(()=>{
+      sbSave({
+        projects,clinical,milestones,courses,goals,
+        time_sessions:timeSessions,
+        rest_hours:restHours,
+        wellness_items:wellnessItems,
+        wellness_log:wellnessLog,
+      });
+    },2000);
+    return()=>clearTimeout(syncTimer.current);
+  },[projects,clinical,milestones,courses,goals,timeSessions,restHours,wellnessItems,wellnessLog]);
+
+  // ── Load from Supabase on first mount ──
+  const [syncStatus,setSyncStatus]=useState("loading"); // "loading"|"synced"|"local"
+  useEffect(()=>{
+    sbLoad().then(data=>{
+      if(!data){setSyncStatus("local");return;}
+      if(data.projects) setProjects(data.projects.map(p=>p.active?{...p,active:false,totalTime:p.totalTime+(Date.now()-(p.startedAt||Date.now())),startedAt:null}:p));
+      if(data.clinical) setClinical(data.clinical);
+      if(data.milestones) setMilestones(data.milestones);
+      if(data.courses) setCourses(data.courses);
+      if(data.goals) setGoals(data.goals);
+      if(data.time_sessions){
+        const cutoff=Date.now()-90*24*3600*1000;
+        setTimeSessions(data.time_sessions.filter(s=>s.endedAt>cutoff));
+      }
+      if(data.rest_hours!=null) setRestHours(data.rest_hours);
+      if(data.wellness_items) setWellnessItems(data.wellness_items);
+      if(data.wellness_log) setWellnessLog(data.wellness_log);
+      setSyncStatus("synced");
+    });
+  },[]);
+
+  const [,setTick]=useState(0);
+  useEffect(()=>{const t=setInterval(()=>setTick(n=>n+1),1000);return()=>clearInterval(t);},[]);
 
   // ── Time helpers ──
   const live=p=>p.active&&p.startedAt?p.totalTime+(Date.now()-p.startedAt):p.totalTime;
@@ -564,7 +565,7 @@ function App(){
             <div style={{display:"flex",alignItems:"baseline",gap:8}}>
               <span style={{fontFamily:"Playfair Display,serif",fontSize:26,fontWeight:900,letterSpacing:"-0.02em"}}>Ph.Done</span>
               <span style={{fontSize:10,color:"#ccc",letterSpacing:"0.18em",textTransform:"uppercase",fontWeight:600}}>
-                {page==="time"?"tracker":page==="clinical"?"clinical":"journey"}
+                {page==="time"?"tracker":page==="clinical"?"clinical":"milestones"}
               </span>
             </div>
             <div style={{display:"flex",alignItems:"center",gap:5,padding:"4px 10px",borderRadius:20,background:"rgba(255,255,255,0.6)",border:"1px solid rgba(255,255,255,0.85)"}}>
@@ -1028,19 +1029,18 @@ function App(){
                 )}
 
                 {(()=>{
-                  const exItems=wellnessItems.filter(item=>item.category==="exercise"||["🏃","💪","🚴","🏊","🤸","🧗","🏋","🚶"].includes(item.emoji));
-                  const mhItems=wellnessItems.filter(item=>item.category==="mental"||["🧘","📓","🌬️","💆","🧠","📵"].includes(item.emoji));
-                  const allGroups=[{items:exItems,label:"Exercise",color:"#e87d2a"},{items:mhItems,label:"Mental health",color:"#8b44d4"}].filter(g=>g.items.length>0);
+                  const exItems=wellnessItems.filter(item=>item.category==="exercise");
+                  const mhItems=wellnessItems.filter(item=>item.category==="mental");
+                  const otherItems=wellnessItems.filter(item=>item.category!=="exercise"&&item.category!=="mental");
+                  const allGroups=[{items:exItems,label:"Exercise",color:"#e87d2a"},{items:mhItems,label:"Mental health",color:"#8b44d4"},{items:otherItems,label:"Other",color:"#78909c"}].filter(g=>g.items.length>0);
                   if(!allGroups.length)return null;
                   const today=todayStr();
                   const past7=Array.from({length:7},(_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);return d.getFullYear()+"-"+(d.getMonth()+1).toString().padStart(2,"0")+"-"+d.getDate().toString().padStart(2,"0");});
                   const dLabels=past7.map(ds=>{const d=new Date(ds+"T12:00:00");return["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][d.getDay()];});
                   return (
                     <div style={{...gSm,padding:"14px 16px",marginTop:8}}>
-                      <div style={{fontSize:10,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.1em",fontWeight:600,marginBottom:12}}>Wellness - past 7 days</div>
                       {allGroups.map(({items,label,color})=>(
                         <div key={label} style={{marginBottom:12}}>
-                          <div style={{fontSize:9,color:color,textTransform:"uppercase",letterSpacing:"0.08em",fontWeight:700,marginBottom:6}}>{label}</div>
                           {items.map(item=>{
                             const counts=past7.map(dateStr=>wellnessCountOnDate(item.id,dateStr));
                             const maxCount=Math.max(...counts,1);
@@ -1115,8 +1115,10 @@ function App(){
                       <div style={{fontSize:17,fontWeight:700,color:c||"#1a1a2e"}}>{v}</div>
                     </div>
                   ))}
-                {(()=>{
-                  const exItems=wellnessItems.filter(item=>item.category==="exercise"||["🏃","💪","🚴","🏊","🤸","🧗","🏋","🚶"].includes(item.emoji));
+                </div>
+              {/* Exercise monthly calendar - full width */}
+              {(()=>{
+                  const exItems=wellnessItems.filter(item=>item.emoji==="💪");
                   if(!exItems.length)return null;
                   const today=todayStr();
                   const days=getMonthDays(wellHistMonth);
@@ -1170,7 +1172,6 @@ function App(){
                     </div>
                   );
                 })()}
-                </div>
               </div>
             )}
           </div>
@@ -1340,11 +1341,6 @@ function App(){
                                   ?<div style={{fontSize:11,color:"#bbb"}}>{courses.filter(c=>c.done).length} / {courses.length} courses complete</div>
                                   :m.desc&&<div style={{fontSize:11,color:"#ccc"}}>{m.desc}</div>
                                 }
-                                {m.rewards&&m.rewards.length>0&&(
-                                  <div style={{display:"flex",gap:4,flexWrap:"wrap",marginTop:4}}>
-                                    {m.rewards.map(r=><span key={r.id} style={{fontSize:10,padding:"2px 7px",borderRadius:20,background:r.claimed?"rgba(0,0,0,0.04)":m.completed?"rgba(45,168,106,0.1)":"rgba(0,0,0,0.04)",border:"1px solid "+(r.claimed?"rgba(0,0,0,0.06)":m.completed?"rgba(45,168,106,0.25)":"rgba(0,0,0,0.06)"),color:r.claimed?"#ccc":m.completed?"#2da86a":"#aaa",textDecoration:r.claimed?"line-through":"none"}}>{r.emoji} {r.name}</span>)}
-                                  </div>
-                                )}
                               </div>
                               <div style={{display:"flex",flexDirection:"column",alignItems:"flex-end",gap:4,flexShrink:0}}>
                                 <button onClick={e=>{e.stopPropagation();setMilestones(prev=>prev.filter(x=>x.id!==m.id));}} style={{background:"none",border:"none",cursor:"pointer",color:"#ddd",fontSize:16,padding:"0 2px",lineHeight:1}}>x</button>
@@ -1437,39 +1433,7 @@ function App(){
                                 )}
                               </div>
                             ):(
-                              <div style={{padding:"0 16px 12px",background:"rgba(0,0,0,0.015)"}}>
-                                <div style={{fontSize:10,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.1em",fontWeight:600,marginBottom:8}}>Rewards</div>
-                                {m.rewards&&m.rewards.map(r=>(
-                                  <div key={r.id} style={{display:"flex",alignItems:"center",gap:8,marginBottom:6,background:"rgba(255,255,255,0.6)",borderRadius:9,padding:"8px 11px",border:"1px solid "+(r.claimed?"rgba(0,0,0,0.05)":m.completed?"rgba(45,168,106,0.15)":"rgba(0,0,0,0.05)"),opacity:r.claimed?0.55:1}}>
-                                    <span style={{fontSize:20,lineHeight:1,filter:r.claimed?"grayscale(1)":""}}>{r.emoji}</span>
-                                    <span style={{flex:1,fontSize:12,fontWeight:500,color:r.claimed?"#bbb":"#1a1a2e",textDecoration:r.claimed?"line-through":"none"}}>{r.name}</span>
-                                    {m.completed&&<button onClick={()=>claimReward(m.id,r.id)} style={{background:r.claimed?"rgba(0,0,0,0.07)":"#1a1a2e",color:r.claimed?"#aaa":"#fff",border:"none",borderRadius:7,padding:"5px 10px",fontSize:10,fontWeight:600,cursor:"pointer"}}>{r.claimed?"done":"claim"}</button>}
-                                    {!m.completed&&<span style={{fontSize:10,color:"#ccc"}}>locked</span>}
-                                    <button onClick={()=>delReward(m.id,r.id)} style={{background:"none",border:"none",cursor:"pointer",color:"#ddd",fontSize:15,padding:"0 2px"}}>x</button>
-                                  </div>
-                                ))}
-                                {addingRewFor===m.id?(
-                                  <div>
-                                    <div style={{display:"flex",gap:7,marginBottom:7,position:"relative"}}>
-                                      <div style={{position:"relative"}}>
-                                        <button onClick={()=>setShowEmojiFor(v=>v===m.id?null:m.id)} style={{background:"rgba(255,255,255,0.85)",border:"1.5px solid rgba(0,0,0,0.1)",borderRadius:9,width:38,height:38,fontSize:17,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>{newRewEmoji}</button>
-                                        {showEmojiFor===m.id&&<div style={{position:"absolute",bottom:44,left:0,zIndex:200,display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:4,background:"rgba(255,255,255,0.98)",border:"1px solid rgba(0,0,0,0.1)",borderRadius:14,padding:10,boxShadow:"0 -8px 28px rgba(0,0,0,0.12)"}}>
-                                          {EMOJIS.map(e=><button key={e} onClick={()=>{setNewRewEmoji(e);setShowEmojiFor(null);}} style={{background:"none",border:"none",fontSize:17,cursor:"pointer",padding:5,borderRadius:8}}>{e}</button>)}
-                                        </div>}
-                                      </div>
-                                      <input style={{...inputStyle,fontSize:13,height:38,padding:"0 11px"}} placeholder="reward name..." value={newRewName} onChange={e=>setNewRewName(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")addReward(m.id);}} autoFocus/>
-                                    </div>
-                                    <div style={{display:"flex",gap:7}}>
-                                      <button style={{...btnPrimary,fontSize:12,padding:"9px 14px",flex:1}} onClick={()=>addReward(m.id)}>Add Reward</button>
-                                      <button style={{...btnGhost,fontSize:12,padding:"9px 12px"}} onClick={()=>{setAddingRewFor(null);setNewRewName("");}}>X</button>
-                                    </div>
-                                  </div>
-                                ):(
-                                  <button onClick={()=>{setAddingRewFor(m.id);setNewRewName("");setNewRewEmoji("🎁");}} style={{background:"rgba(255,255,255,0.55)",border:"1.5px dashed rgba(0,0,0,0.1)",borderRadius:9,padding:"8px 13px",width:"100%",cursor:"pointer",color:"#bbb",fontSize:12,fontWeight:500,display:"flex",alignItems:"center",gap:6}}>
-                                    <span style={{fontSize:14}}>+</span> Add reward
-                                  </button>
-                                )}
-                              </div>
+                              <div style={{padding:"8px 16px 12px"}}/>
                             ))}
                           </div>
                         );
