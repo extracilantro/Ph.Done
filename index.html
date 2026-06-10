@@ -306,6 +306,22 @@ function App(){
   const [newGoalRewName,setNewGoalRewName]=useState("");
   const [newGoalRewEmoji,setNewGoalRewEmoji]=useState("🎁");
   const [showGoalRewEmoji,setShowGoalRewEmoji]=useState(false);
+  // Goal edit state
+  const [editingGoalId,setEditingGoalId]=useState(null);
+  const [editGoalTitle,setEditGoalTitle]=useState("");
+  const [editGoalDesc,setEditGoalDesc]=useState("");
+  const [editGoalEmoji,setEditGoalEmoji]=useState("🎯");
+  const [showEditGoalEmoji,setShowEditGoalEmoji]=useState(false);
+  // Reward edit state
+  const [editingRewId,setEditingRewId]=useState(null);
+  const [editRewName,setEditRewName]=useState("");
+  const [editRewEmoji,setEditRewEmoji]=useState("🎁");
+  const [showEditRewEmoji,setShowEditRewEmoji]=useState(false);
+  // Drag refs for goals and rewards
+  const goalDragId=useRef(null);
+  const goalDragOver=useRef(null);
+  const rewDragId=useRef(null);
+  const rewDragOver=useRef(null);
 
   const [newProj,setNewProj]=useState("");
   const [addingProj,setAddingProj]=useState(false);
@@ -313,6 +329,8 @@ function App(){
   const [timeEditModal,setTimeEditModal]=useState(null);
   const [timeEditH,setTimeEditH]=useState("");
   const [timeEditM,setTimeEditM]=useState("");
+  const [timeEditDate,setTimeEditDate]=useState("");
+  const [showSessionsFor,setShowSessionsFor]=useState(null); // projectId
   const dragIdx=useRef(null);
   const dragOverIdx=useRef(null);
 
@@ -437,8 +455,7 @@ function App(){
     setProjects(prev=>prev.map(p=>{
       if(p.id!==id)return p;
       if(p.active){
-        // Stopping — record the session
-        setTimeSessions(s=>[...s,{projectId:id,startedAt:p.startedAt,endedAt:now}]);
+        setTimeSessions(s=>[...s,{id:"timer_"+now,projectId:id,startedAt:p.startedAt,endedAt:now}]);
         return{...p,active:false,totalTime:p.totalTime+(now-p.startedAt),startedAt:null};
       } else {
         return{...p,active:true,startedAt:now};
@@ -454,20 +471,35 @@ function App(){
     setNewProj("");setAddingProj(false);
   };
   const changeColor=(id,color)=>{setProjects(prev=>prev.map(p=>p.id===id?{...p,color}:p));setColorPickFor(null);};
-  const openTimeEdit=p=>{const total=live(p),totalSec=Math.floor(total/1000),h=Math.floor(totalSec/3600),m=Math.floor((totalSec%3600)/60);setTimeEditModal({id:p.id,name:p.name,color:p.color});setTimeEditH(String(h));setTimeEditM(String(m));};
+  const openTimeEdit=p=>{
+    // Default date = today
+    const now=new Date();
+    const todayStr=now.getFullYear()+"-"+(now.getMonth()+1).toString().padStart(2,"0")+"-"+now.getDate().toString().padStart(2,"0");
+    setTimeEditModal({id:p.id,name:p.name,color:p.color});
+    setTimeEditH("");setTimeEditM("");setTimeEditDate(todayStr);
+  };
   const saveTimeEdit=()=>{
     const h=Math.max(0,Number(timeEditH)||0),m=Math.max(0,Math.min(59,Number(timeEditM)||0));
     const newMs=(h*3600+m*60)*1000;
-    const now=Date.now();
-    // Replace all existing sessions for this project with a single synthetic session ending now
-    // so the chart reflects the manually set total on today's day.
-    setTimeSessions(prev=>{
-      const others=prev.filter(s=>s.projectId!==timeEditModal.id);
-      if(newMs===0)return others;
-      return[...others,{projectId:timeEditModal.id,startedAt:now-newMs,endedAt:now}];
-    });
-    setProjects(prev=>prev.map(p=>p.id===timeEditModal.id?{...p,totalTime:newMs,active:false,startedAt:null}:p));
+    if(newMs===0){setTimeEditModal(null);return;}
+    // Build a synthetic session anchored to midnight of the chosen date
+    const [yr,mo,dy]=timeEditDate.split("-").map(Number);
+    const dayMidnight=new Date(yr,mo-1,dy,12,0,0,0).getTime(); // noon to avoid DST issues
+    const sessionEntry={
+      id:"manual_"+Date.now(),
+      projectId:timeEditModal.id,
+      startedAt:dayMidnight,
+      endedAt:dayMidnight+newMs,
+      manual:true,
+    };
+    setTimeSessions(prev=>[...prev, sessionEntry]);
+    // Also update project totalTime so the timer display stays correct
+    setProjects(prev=>prev.map(p=>p.id===timeEditModal.id?{...p,totalTime:p.totalTime+newMs}:p));
     setTimeEditModal(null);
+  };
+  const deleteSession=(sessionId,projectId,durationMs)=>{
+    setTimeSessions(prev=>prev.filter(s=>s.id!==sessionId));
+    setProjects(prev=>prev.map(p=>p.id===projectId?{...p,totalTime:Math.max(0,p.totalTime-durationMs)}:p));
   };
   const onDragStart=(e,idx)=>{dragIdx.current=idx;e.dataTransfer.effectAllowed="move";};
   const onDragOver=(e,idx)=>{e.preventDefault();dragOverIdx.current=idx;};
@@ -489,6 +521,26 @@ function App(){
   const delGoalReward=(goalId,rewId)=>setGoals(prev=>prev.map(g=>g.id===goalId?{...g,rewards:g.rewards.filter(r=>r.id!==rewId)}:g));
   const claimGoalReward=(goalId,rewId)=>setGoals(prev=>prev.map(g=>g.id===goalId?{...g,rewards:g.rewards.map(r=>r.id===rewId?{...r,claimed:!r.claimed}:r)}:g));
 
+  const saveEditGoal=(goalId)=>{
+    if(!editGoalTitle.trim())return;
+    setGoals(prev=>prev.map(g=>g.id===goalId?{...g,title:editGoalTitle.trim(),desc:editGoalDesc.trim(),emoji:editGoalEmoji}:g));
+    setEditingGoalId(null);setShowEditGoalEmoji(false);
+  };
+  const saveEditReward=(goalId,rewId)=>{
+    if(!editRewName.trim())return;
+    setGoals(prev=>prev.map(g=>g.id===goalId?{...g,rewards:g.rewards.map(r=>r.id===rewId?{...r,name:editRewName.trim(),emoji:editRewEmoji}:r)}:g));
+    setEditingRewId(null);setShowEditRewEmoji(false);
+  };
+  const reorderGoals=(fromId,toId)=>{
+    setGoals(prev=>{const arr=[...prev];const fi=arr.findIndex(g=>g.id===fromId),ti=arr.findIndex(g=>g.id===toId);const[item]=arr.splice(fi,1);arr.splice(ti,0,item);return arr;});
+  };
+  const reorderRewards=(goalId,fromId,toId)=>{
+    setGoals(prev=>prev.map(g=>{
+      if(g.id!==goalId)return g;
+      const arr=[...g.rewards];const fi=arr.findIndex(r=>r.id===fromId),ti=arr.findIndex(r=>r.id===toId);
+      const[item]=arr.splice(fi,1);arr.splice(ti,0,item);return{...g,rewards:arr};
+    }));
+  };
   // ── Clinical helpers ──
   const addCat=()=>{if(!newCatName.trim()||!newCatGoal)return;const used=clinical.map(c=>c.color);const color=CAT_COLORS.find(c=>!used.includes(c))||CAT_COLORS[clinical.length%CAT_COLORS.length];setClinical(prev=>[...prev,{id:Date.now(),name:newCatName.trim(),icon:newCatIcon,color,goal:Number(newCatGoal),logged:0,subcats:[]}]);setNewCatName("");setNewCatGoal("");setNewCatIcon("🏥");setAddingCat(false);};
   const delCat=id=>setClinical(prev=>prev.filter(c=>c.id!==id));
@@ -606,8 +658,35 @@ function App(){
                         <div style={{fontSize:11,color:p.active?p.color:"#ccc",fontWeight:500,marginTop:1}}>{p.active?"● recording":"tap to start"}</div>
                       </div>
                       <div onClick={e=>{e.stopPropagation();openTimeEdit(p);}} style={{fontSize:17,fontWeight:700,color:p.active?"#1a1a2e":"#aaa",flexShrink:0,letterSpacing:"-0.01em",cursor:"pointer",padding:"4px 6px",borderRadius:8}}>{fmt(t)}</div>
+                      <button onClick={e=>{e.stopPropagation();setShowSessionsFor(showSessionsFor===p.id?null:p.id);}} style={{background:"none",border:"none",cursor:"pointer",color:"#bbb",fontSize:13,padding:"0 3px",lineHeight:1,flexShrink:0}}>📋</button>
                       <button onClick={e=>{e.stopPropagation();delProj(p.id);}} style={{background:"none",border:"none",cursor:"pointer",color:"#ddd",fontSize:20,padding:"0 3px",lineHeight:1}}>x</button>
                     </div>
+                    {/* Sessions list */}
+                    {showSessionsFor===p.id&&(()=>{
+                      const pSessions=timeSessions.filter(s=>s.projectId===p.id).sort((a,b)=>b.startedAt-a.startedAt).slice(0,20);
+                      return(
+                        <div style={{padding:"6px 10px 10px",borderTop:"1px solid rgba(0,0,0,0.05)"}}>
+                          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:8}}>
+                            <span style={{fontSize:10,color:"#bbb",fontWeight:600,textTransform:"uppercase",letterSpacing:"0.08em"}}>Logged sessions</span>
+                            <button onClick={e=>{e.stopPropagation();openTimeEdit(p);}} style={{background:"rgba(0,0,0,0.05)",border:"none",borderRadius:8,padding:"4px 10px",cursor:"pointer",fontSize:11,color:"#555",fontWeight:600}}>+ Log day</button>
+                          </div>
+                          {pSessions.length===0&&<div style={{fontSize:11,color:"#ccc",fontStyle:"italic"}}>No sessions yet</div>}
+                          {pSessions.map(s=>{
+                            const dur=s.endedAt-s.startedAt;
+                            const d=new Date(s.startedAt);
+                            const dateLabel=d.toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"});
+                            return(
+                              <div key={s.id||s.startedAt} style={{display:"flex",alignItems:"center",gap:8,padding:"5px 0",borderBottom:"1px solid rgba(0,0,0,0.04)"}}>
+                                <div style={{width:6,height:6,borderRadius:"50%",background:p.color,opacity:0.7,flexShrink:0}}/>
+                                <span style={{fontSize:12,color:"#666",flex:1}}>{dateLabel}</span>
+                                <span style={{fontSize:12,fontWeight:600,color:"#1a1a2e"}}>{fmt(dur)}</span>
+                                <button onClick={e=>{e.stopPropagation();deleteSession(s.id||s.startedAt,p.id,dur);}} style={{background:"none",border:"none",cursor:"pointer",color:"#ddd",fontSize:16,padding:"0 3px",lineHeight:1}}>x</button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                   </div>
                 );
               })}
@@ -642,22 +721,53 @@ function App(){
                 </div>
               </div>
 
-              {/* Goal list */}
+              {/* Goal list — draggable */}
+              <div onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const from=goalDragId.current,to=goalDragOver.current;if(from&&to&&from!==to)reorderGoals(from,to);goalDragId.current=null;goalDragOver.current=null;}}>
               {goals.map(goal=>{
                 const isExpanded=expandedGoal===goal.id;
+                const isEditingGoal=editingGoalId===goal.id;
                 const unclaimedRew=goal.rewards.filter(r=>!r.claimed).length;
                 return (
-                  <div key={goal.id} className="goalPop" style={{...gSm,marginBottom:8,overflow:"hidden",border:goal.completed?"1px solid rgba(45,168,106,0.25)":"1px solid rgba(255,255,255,0.85)",boxShadow:goal.completed?"0 2px 12px rgba(45,168,106,0.1)":"0 1px 8px rgba(0,0,0,0.05)"}}>
+                  <div key={goal.id} draggable onDragStart={e=>{goalDragId.current=goal.id;e.dataTransfer.effectAllowed="move";}} onDragOver={e=>{e.preventDefault();goalDragOver.current=goal.id;}}
+                    style={{...gSm,marginBottom:8,overflow:"hidden",border:goal.completed?"1px solid rgba(45,168,106,0.25)":"1px solid rgba(255,255,255,0.85)",boxShadow:goal.completed?"0 2px 12px rgba(45,168,106,0.1)":"0 1px 8px rgba(0,0,0,0.05)"}}>
+
+                    {/* Edit mode */}
+                    {isEditingGoal?(
+                      <div style={{padding:"13px 14px"}}>
+                        <div style={{display:"flex",gap:8,marginBottom:8}}>
+                          <div style={{position:"relative",flexShrink:0}}>
+                            <button onClick={()=>setShowEditGoalEmoji(v=>!v)}
+                              style={{background:"rgba(255,255,255,0.9)",border:"1.5px solid rgba(0,0,0,0.1)",borderRadius:10,width:40,height:40,fontSize:20,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                              {editGoalEmoji}
+                            </button>
+                            {showEditGoalEmoji&&(
+                              <div style={{position:"absolute",top:46,left:0,zIndex:200,display:"grid",gridTemplateColumns:"repeat(6,1fr)",gap:4,background:"rgba(255,255,255,0.98)",border:"1px solid rgba(0,0,0,0.1)",borderRadius:14,padding:10,boxShadow:"0 8px 28px rgba(0,0,0,0.13)"}}>
+                                {GOAL_EMOJIS.map(e=><button key={e} onClick={()=>{setEditGoalEmoji(e);setShowEditGoalEmoji(false);}} style={{background:"none",border:"none",fontSize:18,cursor:"pointer",padding:5,borderRadius:8}}>{e}</button>)}
+                              </div>
+                            )}
+                          </div>
+                          <input style={{...inputStyle,fontSize:14}} value={editGoalTitle} onChange={e=>setEditGoalTitle(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")saveEditGoal(goal.id);}} autoFocus/>
+                        </div>
+                        <input style={{...inputStyle,fontSize:13,marginBottom:10,display:"block",width:"100%"}} placeholder="Description (optional)..." value={editGoalDesc} onChange={e=>setEditGoalDesc(e.target.value)}/>
+                        <div style={{display:"flex",gap:7}}>
+                          <button style={{...btnPrimary,flex:1,fontSize:13,padding:"9px 14px"}} onClick={()=>saveEditGoal(goal.id)}>Save</button>
+                          <button style={{...btnGhost,fontSize:13,padding:"9px 12px"}} onClick={()=>{setEditingGoalId(null);setShowEditGoalEmoji(false);}}>Cancel</button>
+                        </div>
+                      </div>
+                    ):(
+                    <>
                     {/* Main row */}
                     <div style={{display:"flex",alignItems:"center",gap:10,padding:"13px 14px",cursor:"pointer"}} onClick={()=>setExpandedGoal(isExpanded?null:goal.id)}>
+                      {/* Drag handle */}
+                      <div onClick={e=>e.stopPropagation()} style={{display:"flex",flexDirection:"column",gap:2.5,opacity:0.2,cursor:"grab",flexShrink:0}}>
+                        {[0,1,2].map(i=><div key={i} style={{width:12,height:1.5,background:"#1a1a2e",borderRadius:1}}/>)}
+                      </div>
                       {/* Check circle */}
                       <div onClick={e=>{e.stopPropagation();toggleGoal(goal.id);}}
                         style={{width:22,height:22,borderRadius:"50%",border:goal.completed?"2px solid #2da86a":"2px solid #ddd",background:goal.completed?"#2da86a":"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,cursor:"pointer",transition:"all 0.2s"}}>
                         {goal.completed&&<svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M2 6l3 3 5-5" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
                       </div>
-                      {/* Emoji */}
                       <span style={{fontSize:20,lineHeight:1,flexShrink:0,filter:goal.completed?"grayscale(0.3)":""}}>{goal.emoji}</span>
-                      {/* Text */}
                       <div style={{flex:1,minWidth:0}}>
                         <div style={{fontSize:14,fontWeight:500,color:goal.completed?"#aaa":"#1a1a2e",textDecoration:goal.completed?"line-through":"none",textDecorationColor:"#ccc",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{goal.title}</div>
                         {goal.desc&&!isExpanded&&<div style={{fontSize:11,color:"#bbb",marginTop:1,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{goal.desc}</div>}
@@ -670,11 +780,11 @@ function App(){
                           </div>
                         )}
                       </div>
-                      {/* Right side */}
-                      <div style={{display:"flex",alignItems:"center",gap:6,flexShrink:0}}>
+                      <div style={{display:"flex",alignItems:"center",gap:5,flexShrink:0}}>
                         {unclaimedRew>0&&goal.completed&&(
                           <span style={{fontSize:10,background:"rgba(45,168,106,0.15)",color:"#2da86a",borderRadius:20,padding:"2px 7px",fontWeight:700}}>🎁 claim</span>
                         )}
+                        <button onClick={e=>{e.stopPropagation();setEditingGoalId(goal.id);setEditGoalTitle(goal.title);setEditGoalDesc(goal.desc||"");setEditGoalEmoji(goal.emoji);setExpandedGoal(null);}} style={{background:"none",border:"none",cursor:"pointer",color:"#bbb",fontSize:13,padding:"2px 4px"}}>✏️</button>
                         <button onClick={e=>{e.stopPropagation();delGoal(goal.id);}} style={{background:"none",border:"none",cursor:"pointer",color:"#ddd",fontSize:18,padding:"0 2px",lineHeight:1}}>x</button>
                         <svg width="13" height="13" viewBox="0 0 14 14" fill="none" style={{transform:isExpanded?"rotate(180deg)":"rotate(0deg)",transition:"transform 0.2s",opacity:0.25}}>
                           <path d="M3 5l4 4 4-4" stroke="#1a1a2e" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
@@ -686,30 +796,60 @@ function App(){
                     {isExpanded&&(
                       <div style={{padding:"0 14px 14px",borderTop:"1px solid rgba(0,0,0,0.04)"}}>
                         {goal.desc&&<div style={{fontSize:12,color:"#888",padding:"10px 0 6px",lineHeight:1.5}}>{goal.desc}</div>}
-
-                        {/* Rewards section */}
                         <div style={{marginTop:goal.desc?4:10}}>
                           <div style={{fontSize:10,color:"#bbb",textTransform:"uppercase",letterSpacing:"0.08em",fontWeight:600,marginBottom:8}}>Rewards</div>
                           {goal.rewards.length===0&&(
                             <div style={{fontSize:12,color:"#ccc",fontStyle:"italic",marginBottom:8}}>No rewards yet — add something to look forward to</div>
                           )}
-                          {goal.rewards.map(r=>(
-                            <div key={r.id} style={{display:"flex",alignItems:"center",gap:8,marginBottom:6,background:"rgba(255,255,255,0.65)",borderRadius:10,padding:"9px 11px",border:"1px solid "+(r.claimed?"rgba(0,0,0,0.05)":goal.completed?"rgba(45,168,106,0.18)":"rgba(41,128,212,0.12)"),opacity:r.claimed?0.5:1,transition:"all 0.2s"}}>
-                              <span style={{fontSize:20,lineHeight:1,filter:r.claimed?"grayscale(1)":""}}>{r.emoji}</span>
-                              <span style={{flex:1,fontSize:12,fontWeight:500,color:r.claimed?"#bbb":"#1a1a2e",textDecoration:r.claimed?"line-through":"none"}}>{r.name}</span>
-                              {goal.completed?(
-                                <button onClick={()=>claimGoalReward(goal.id,r.id)}
-                                  style={{background:r.claimed?"rgba(0,0,0,0.06)":"#1a1a2e",color:r.claimed?"#aaa":"#fff",border:"none",borderRadius:8,padding:"5px 10px",fontSize:10,fontWeight:600,cursor:"pointer",transition:"all 0.15s"}}>
-                                  {r.claimed?"✓ done":"claim"}
-                                </button>
-                              ):(
-                                <span style={{fontSize:10,color:"#ccc",fontStyle:"italic"}}>locked</span>
-                              )}
-                              <button onClick={()=>delGoalReward(goal.id,r.id)} style={{background:"none",border:"none",cursor:"pointer",color:"#ddd",fontSize:15,padding:"0 2px",lineHeight:1}}>x</button>
-                            </div>
-                          ))}
+                          {/* Rewards — draggable + editable */}
+                          <div onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const from=rewDragId.current,to=rewDragOver.current;if(from&&to&&from!==to)reorderRewards(goal.id,from,to);rewDragId.current=null;rewDragOver.current=null;}}>
+                          {goal.rewards.map(r=>{
+                            const isEditingRew=editingRewId===r.id;
+                            if(isEditingRew) return(
+                              <div key={r.id} style={{background:"rgba(255,255,255,0.7)",borderRadius:10,padding:"10px 11px",marginBottom:6}}>
+                                <div style={{display:"flex",gap:7,marginBottom:7}}>
+                                  <div style={{position:"relative",flexShrink:0}}>
+                                    <button onClick={()=>setShowEditRewEmoji(v=>!v)}
+                                      style={{background:"rgba(255,255,255,0.9)",border:"1.5px solid rgba(0,0,0,0.1)",borderRadius:9,width:36,height:36,fontSize:17,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}>
+                                      {editRewEmoji}
+                                    </button>
+                                    {showEditRewEmoji&&(
+                                      <div style={{position:"absolute",bottom:42,left:0,zIndex:200,display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:4,background:"rgba(255,255,255,0.98)",border:"1px solid rgba(0,0,0,0.1)",borderRadius:14,padding:10,boxShadow:"0 -8px 28px rgba(0,0,0,0.12)"}}>
+                                        {REW_EMOJIS.map(e=><button key={e} onClick={()=>{setEditRewEmoji(e);setShowEditRewEmoji(false);}} style={{background:"none",border:"none",fontSize:17,cursor:"pointer",padding:5,borderRadius:8}}>{e}</button>)}
+                                      </div>
+                                    )}
+                                  </div>
+                                  <input style={{...inputStyle,fontSize:13,height:36,padding:"0 11px"}} value={editRewName} onChange={e=>setEditRewName(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")saveEditReward(goal.id,r.id);}} autoFocus/>
+                                </div>
+                                <div style={{display:"flex",gap:6}}>
+                                  <button style={{...btnPrimary,flex:1,fontSize:12,padding:"7px 12px"}} onClick={()=>saveEditReward(goal.id,r.id)}>Save</button>
+                                  <button style={{...btnGhost,fontSize:12,padding:"7px 10px"}} onClick={()=>{setEditingRewId(null);setShowEditRewEmoji(false);}}>Cancel</button>
+                                </div>
+                              </div>
+                            );
+                            return(
+                              <div key={r.id} draggable onDragStart={e=>{rewDragId.current=r.id;e.dataTransfer.effectAllowed="move";}} onDragOver={e=>{e.preventDefault();rewDragOver.current=r.id;}}
+                                style={{display:"flex",alignItems:"center",gap:8,marginBottom:6,background:"rgba(255,255,255,0.65)",borderRadius:10,padding:"9px 11px",border:"1px solid "+(r.claimed?"rgba(0,0,0,0.05)":goal.completed?"rgba(45,168,106,0.18)":"rgba(41,128,212,0.12)"),opacity:r.claimed?0.5:1,transition:"all 0.2s"}}>
+                                <div style={{display:"flex",flexDirection:"column",gap:2,opacity:0.2,cursor:"grab",flexShrink:0}}>
+                                  {[0,1,2].map(i=><div key={i} style={{width:10,height:1.5,background:"#1a1a2e",borderRadius:1}}/>)}
+                                </div>
+                                <span style={{fontSize:20,lineHeight:1,filter:r.claimed?"grayscale(1)":""}}>{r.emoji}</span>
+                                <span style={{flex:1,fontSize:12,fontWeight:500,color:r.claimed?"#bbb":"#1a1a2e",textDecoration:r.claimed?"line-through":"none"}}>{r.name}</span>
+                                {goal.completed?(
+                                  <button onClick={()=>claimGoalReward(goal.id,r.id)}
+                                    style={{background:r.claimed?"rgba(0,0,0,0.06)":"#1a1a2e",color:r.claimed?"#aaa":"#fff",border:"none",borderRadius:8,padding:"5px 10px",fontSize:10,fontWeight:600,cursor:"pointer"}}>
+                                    {r.claimed?"✓ done":"claim"}
+                                  </button>
+                                ):(
+                                  <span style={{fontSize:10,color:"#ccc",fontStyle:"italic"}}>locked</span>
+                                )}
+                                <button onClick={()=>{setEditingRewId(r.id);setEditRewName(r.name);setEditRewEmoji(r.emoji);}} style={{background:"none",border:"none",cursor:"pointer",color:"#bbb",fontSize:12,padding:"2px 3px"}}>✏️</button>
+                                <button onClick={()=>delGoalReward(goal.id,r.id)} style={{background:"none",border:"none",cursor:"pointer",color:"#ddd",fontSize:15,padding:"0 2px",lineHeight:1}}>x</button>
+                              </div>
+                            );
+                          })}
+                          </div>
 
-                          {/* Add reward inline */}
                           {addingGoalRew===goal.id?(
                             <div style={{marginTop:6}}>
                               <div style={{display:"flex",gap:6,marginBottom:6}}>
@@ -740,9 +880,12 @@ function App(){
                         </div>
                       </div>
                     )}
+                    </>
+                    )}
                   </div>
                 );
               })}
+              </div>
 
               {/* Add goal form */}
               {addingGoal?(
@@ -1458,13 +1601,20 @@ function App(){
           <div onClick={e=>e.stopPropagation()} style={{background:"rgba(248,249,253,0.98)",border:"1px solid rgba(255,255,255,0.9)",borderRadius:22,padding:24,width:"100%",maxWidth:420,boxShadow:"0 8px 40px rgba(0,0,0,0.14)"}}>
             <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:4}}>
               <div style={{width:10,height:10,borderRadius:"50%",background:timeEditModal.color}}/>
-              <div style={{fontFamily:"Playfair Display,serif",fontSize:22,fontWeight:700}}>Edit Time</div>
+              <div style={{fontFamily:"Playfair Display,serif",fontSize:22,fontWeight:700}}>Log Time</div>
             </div>
-            <div style={{fontSize:13,color:"#aaa",marginBottom:20,fontWeight:500}}>{timeEditModal.name}</div>
+            <div style={{fontSize:13,color:"#aaa",marginBottom:18,fontWeight:500}}>{timeEditModal.name}</div>
+            {/* Date picker */}
+            <div style={{marginBottom:16}}>
+              <div style={{fontSize:10,color:"#bbb",fontWeight:600,textTransform:"uppercase",marginBottom:6}}>Date</div>
+              <input type="date" value={timeEditDate} onChange={e=>setTimeEditDate(e.target.value)}
+                style={{...inputStyle,fontSize:15,width:"100%"}}/>
+            </div>
+            {/* Hours + Minutes */}
             <div style={{display:"flex",gap:10,alignItems:"center",marginBottom:6}}>
               <div style={{flex:1}}>
                 <div style={{fontSize:10,color:"#bbb",fontWeight:600,textTransform:"uppercase",marginBottom:6}}>Hours</div>
-                <input type="number" value={timeEditH} onChange={e=>setTimeEditH(e.target.value)} placeholder="0" style={{...inputStyle,fontSize:28,fontWeight:700,textAlign:"center",padding:"14px 10px",width:"100%"}}/>
+                <input type="number" value={timeEditH} onChange={e=>setTimeEditH(e.target.value)} placeholder="0" min="0" style={{...inputStyle,fontSize:28,fontWeight:700,textAlign:"center",padding:"14px 10px",width:"100%"}}/>
               </div>
               <div style={{fontSize:24,color:"#ccc",paddingTop:22,fontWeight:300}}>:</div>
               <div style={{flex:1}}>
@@ -1472,9 +1622,9 @@ function App(){
                 <input type="number" value={timeEditM} onChange={e=>setTimeEditM(e.target.value)} placeholder="0" min="0" max="59" style={{...inputStyle,fontSize:28,fontWeight:700,textAlign:"center",padding:"14px 10px",width:"100%"}}/>
               </div>
             </div>
-            <div style={{fontSize:11,color:"#bbb",textAlign:"center",marginBottom:20}}>overrides recorded time</div>
+            <div style={{fontSize:11,color:"#bbb",textAlign:"center",marginBottom:20}}>adds to this day's total</div>
             <div style={{display:"flex",gap:8}}>
-              <button style={{...btnPrimary,flex:1}} onClick={saveTimeEdit}>Save</button>
+              <button style={{...btnPrimary,flex:1}} onClick={saveTimeEdit}>Add Entry</button>
               <button style={btnGhost} onClick={()=>setTimeEditModal(null)}>Cancel</button>
             </div>
           </div>
